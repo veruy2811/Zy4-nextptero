@@ -4,7 +4,7 @@ IFS=$'\n\t'
 
 # ZY4 NextPtero remote installer.
 # Run: bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)
-# This installer intentionally consumes a published GitHub Release archive (not git clone).
+# The installer downloads the application source from a published GitHub Release archive.
 
 readonly REPO="veruy2811/Zy4-nextptero"
 readonly PTERO_DIR="/var/www/pterodactyl"
