@@ -77,7 +77,7 @@ class AdminHostingOrderActionsTest extends TestCase
         $this->assertDatabaseHas('admin_audit_logs', [
             'action' => 'hosting_order.allocation_manually_assigned',
         ]);
-        $audit = \\App\\Models\\AdminAuditLog::query()
+        $audit = \App\Models\AdminAuditLog::query()
             ->where('action', 'hosting_order.allocation_manually_assigned')
             ->latest('id')
             ->first();
