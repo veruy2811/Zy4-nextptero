@@ -39,7 +39,7 @@ class HostingRenewalService
             if (! in_array($locked->status, ['active', 'suspended'], true) || ! $locked->expires_at) {
                 throw ValidationException::withMessages(['renewal' => 'Server ini tidak dapat diperpanjang.']);
             }
-            if (! $locked->product || $locked->product->billing_period === 'lifetime') {
+            if (! $locked->product || $locked->billing_period === 'lifetime') {
                 throw ValidationException::withMessages(['renewal' => 'Paket lifetime tidak memerlukan perpanjangan.']);
             }
 

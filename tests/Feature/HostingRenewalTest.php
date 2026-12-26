@@ -117,4 +117,16 @@ class HostingRenewalTest extends TestCase
         $this->assertEquals($oldExpiry->timestamp, $order->fresh()->expires_at->timestamp);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
     }
+
+    public function test_renewal_uses_the_price_locked_on_the_order(): void
+    {
+        [$user, $order] = $this->fixture();
+        $order->product->update(['price' => 30000]);
+
+        $renewal = app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+
+        $this->assertSame(15000, $renewal->amount);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
 }
