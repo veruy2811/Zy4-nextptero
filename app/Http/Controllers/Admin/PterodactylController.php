@@ -8,6 +8,7 @@ use App\Models\PterodactylEgg;
 use App\Models\PterodactylNode;
 use App\Models\Setting;
 use App\Services\PterodactylApi;
+use App\Services\PterodactylCapacitySyncService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,34 +108,12 @@ class PterodactylController extends Controller
         return back()->with('status', 'Prioritas Node berhasil disimpan. Nilai lebih tinggi akan dipilih lebih dahulu.');
     }
 
-    public function syncNodes(PterodactylApi $api): RedirectResponse
+    public function syncNodes(PterodactylApi $api, PterodactylCapacitySyncService $capacitySync): RedirectResponse
     {
         try {
             $remoteNodes = $api->nodes();
             $remoteServers = $api->servers();
-            $managedOrders = \App\Models\HostingOrder::query()
-                ->whereIn('status', ['provisioning', 'active', 'suspended'])
-                ->get(['uuid', 'pterodactyl_server_id']);
-            $managedExternalIds = $managedOrders->pluck('uuid')->all();
-            $managedServerIds = $managedOrders->pluck('pterodactyl_server_id')->filter()->map(fn ($id) => (int) $id)->all();
-            $externalUsage = [];
-
-            foreach ($remoteServers as $server) {
-                if (in_array((string) ($server['external_id'] ?? ''), $managedExternalIds, true)
-                    || in_array((int) ($server['id'] ?? 0), $managedServerIds, true)) {
-                    continue;
-                }
-
-                $nodeId = (int) ($server['node'] ?? 0);
-                if ($nodeId < 1) {
-                    continue;
-                }
-
-                $externalUsage[$nodeId]['memory'] = ($externalUsage[$nodeId]['memory'] ?? 0)
-                    + max(0, (int) data_get($server, 'limits.memory', 0));
-                $externalUsage[$nodeId]['disk'] = ($externalUsage[$nodeId]['disk'] ?? 0)
-                    + max(0, (int) data_get($server, 'limits.disk', 0));
-            }
+            $externalUsage = $capacitySync->aggregate($remoteServers);
 
             $catalog = [];
 
