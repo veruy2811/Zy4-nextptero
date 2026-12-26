@@ -52,4 +52,14 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
         $this->assertStringContainsString('MAIL_PASSWORD', $script);
     }
+
+    public function test_installer_restricts_environment_and_private_storage_permissions(): void
+    {
+        $script = file_get_contents(base_path('install.sh'));
+
+        $this->assertStringContainsString('chmod 640 "$APP_DIR/.env"', $script);
+        $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750', $script);
+        $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640', $script);
+    }
+
 }
