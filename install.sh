@@ -116,11 +116,18 @@ command -v php >/dev/null 2>&1 || die "PHP belum terpasang."
 php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") ? 0 : 1);' || die "ZY4 membutuhkan PHP 8.2 atau lebih baru."
 command -v mysql >/dev/null 2>&1 || die "MySQL/MariaDB client tidak ditemukan."
 command -v composer >/dev/null 2>&1 || die "Composer tidak ditemukan."
+composer --version | grep -Eq "Composer version 2\\." || die "Composer 2.x diperlukan."
+PHP_BIN="$(command -v php)"
 FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print -quit 2>/dev/null || true)"
 [[ -n "$FPM_SOCKET" ]] || die "PHP-FPM socket tidak ditemukan di /run/php."
 
-PTERO_VERSION="$(php -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "unknown";' 2>/dev/null || true)"
-say "Pterodactyl ditemukan di $PTERO_DIR (versi: ${PTERO_VERSION:-unknown})."
+PTERO_VERSION="$(php -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "";' 2>/dev/null || true)"
+PTERO_LARAVEL_VERSION="$(php -r '$j=json_decode(file_get_contents($argv[1]),true); foreach (($j["packages"] ?? []) as $p) { if (($p["name"] ?? "") === "laravel/framework") { echo ltrim($p["version"] ?? "", "v"); break; } }' "$PTERO_DIR/composer.lock" 2>/dev/null || true)"
+[[ -n "$PTERO_LARAVEL_VERSION" ]] || die "Tidak dapat mendeteksi versi Laravel/Pterodactyl dari composer.lock."
+PTERO_LARAVEL_MAJOR="${PTERO_LARAVEL_VERSION%%.*}"
+[[ "$PTERO_LARAVEL_MAJOR" =~ ^[0-9]+$ && "$PTERO_LARAVEL_MAJOR" -ge 8 && "$PTERO_LARAVEL_MAJOR" -lt 13 ]] || die "Panel terdeteksi memakai Laravel $PTERO_LARAVEL_VERSION. Installer ini hanya mendukung Pterodactyl 1.x (Laravel 8-12); Pterodactyl 2.x tidak didukung."
+if [[ -z "$PTERO_VERSION" ]]; then PTERO_VERSION="1.x (Laravel $PTERO_LARAVEL_VERSION)"; fi
+say "Pterodactyl terdeteksi: $PTERO_VERSION; framework Laravel $PTERO_LARAVEL_VERSION."
 say "Installer tidak akan mengubah file inti Pterodactyl."
 
 if [[ -e "$APP_DIR" ]]; then
@@ -271,6 +278,7 @@ fi
 
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
 composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
+composer check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
 [[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
 php "$STAGE_DIR/artisan" config:clear
 php "$STAGE_DIR/artisan" migrate --force
@@ -343,7 +351,8 @@ if ! command -v certbot >/dev/null 2>&1; then
 fi
 read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 [[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
-certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL gagal. Pastikan DNS, port 80/443, dan firewall benar."
+certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" || die "Penerbitan SSL landing page gagal. Pastikan DNS, port 80/443, dan firewall benar."
+certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot renew --dry-run || die "Uji pembaruan SSL gagal."
 
 say "Menyiapkan scheduler Laravel..."
@@ -359,7 +368,7 @@ else
 fi
 CRON_TOUCHED=1
 cat > "$CRON_FILE" <<EOF
-* * * * * www-data cd $APP_DIR && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
+* * * * * www-data cd $APP_DIR && $PHP_BIN artisan schedule:run >> /dev/null 2>&1
 EOF
 chmod 644 "$CRON_FILE"
 systemctl enable --now cron

@@ -24,7 +24,7 @@ ZY4 NextPtero is a separate Laravel application. Pterodactyl remains the server-
 
 ### Domain layout
 
-The installer requires three separate domains (none is optional):
+The installer requires three separate domains (none is optional). It validates the existing Pterodactyl installation and rejects Pterodactyl 2.x; the current integration targets the Pterodactyl 1.x Application and Client APIs:
 
 | Purpose | Example |
 |---|---|
