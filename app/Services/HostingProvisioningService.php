@@ -209,7 +209,12 @@ class HostingProvisioningService
             }
 
             $variables = array_replace($variables, $snapshot['environment'] ?? []);
-            $server = $this->api->createServer([
+            // external_id is the idempotency key: recover a server created by a
+            // previous request whose HTTP response was lost before retrying creation.
+            $server = $this->api->findServerByExternalId($order->uuid);
+
+            if (! $server) {
+                $server = $this->api->createServer([
                 'external_id' => $order->uuid,
                 'name' => $order->server_name,
                 'user' => $pteroUserId,
@@ -232,7 +237,13 @@ class HostingProvisioningService
                 ],
                 'allocation' => ['default' => (int) $allocation->pterodactyl_id],
                 'start_on_completion' => true,
-            ]);
+                ]);
+            }
+
+            if (empty($server['id']) || empty($server['identifier'])) {
+                throw new \RuntimeException('Pterodactyl tidak mengembalikan identitas server yang valid.');
+            }
+
             $createdServerId = (int) $server['id'];
 
             $order->forceFill([
@@ -261,6 +272,83 @@ class HostingProvisioningService
 
             return $order->refresh();
         } catch (Throwable $exception) {
+            // A create request may have succeeded remotely even when the response
+            // timed out. Never refund until the external_id lookup is confirmed.
+            try {
+                $recoveredServer = $this->api->findServerByExternalId($order->uuid);
+
+                if (is_array($recoveredServer) && ! empty($recoveredServer['id']) && ! empty($recoveredServer['identifier'])) {
+                    $order->forceFill([
+                        'pterodactyl_server_id' => (int) $recoveredServer['id'],
+                        'server_identifier' => $recoveredServer['identifier'],
+                        'status' => 'active',
+                        'expires_at' => $this->expiryFor($order->billing_period),
+                        'provisioning_error' => null,
+                    ])->save();
+
+                    AdminAuditLog::record('hosting_order.provisioning_recovered', $order, [
+                        'pterodactyl_server_id' => (int) $recoveredServer['id'],
+                        'external_id' => $order->uuid,
+                    ]);
+
+                    $user->notify(new \App\Notifications\AccountActivityNotification([
+                        'title' => 'Server berhasil dibuat',
+                        'message' => 'Server '.$order->server_name.' berhasil diverifikasi di Pterodactyl setelah koneksi terputus.',
+                        'url' => route('orders.show', $order),
+                        'order_id' => $order->id,
+                        'status' => 'success',
+                    ]));
+
+                    return $order->refresh();
+                }
+            } catch (Throwable $reconciliationException) {
+                // The remote outcome is unknown. Keep the debit and allocation
+                // reservation intact for safe admin reconciliation; do not refund.
+                $order->forceFill([
+                    'provisioning_error' => mb_substr(
+                        'Status provisioning belum dapat dipastikan. Periksa Pterodactyl berdasarkan external_id '.$order->uuid.'. Detail: '.$reconciliationException->getMessage(),
+                        0,
+                        4000
+                    ),
+                ])->save();
+
+                AdminAuditLog::record('hosting_order.provisioning_reconciliation_required', $order, [
+                    'external_id' => $order->uuid,
+                    'error' => mb_substr($reconciliationException->getMessage(), 0, 500),
+                ]);
+
+                throw ValidationException::withMessages([
+                    'provisioning' => 'Status server belum dapat dipastikan karena API Pterodactyl tidak dapat diverifikasi. Saldo belum dikembalikan untuk menghindari server tanpa tagihan. Hubungi admin untuk rekonsiliasi.',
+                ]);
+            }
+
+            // A successful empty lookup immediately after a 5xx/transport
+            // failure is not proof that the create request did not commit remotely.
+            // Leave the order reserved; the scheduled recovery command rechecks it
+            // after the consistency window before deciding whether to refund.
+            $ambiguousRemoteFailure = $exception instanceof \Illuminate\Http\Client\ConnectionException
+                || ($exception instanceof \Illuminate\Http\Client\RequestException
+                    && $exception->response?->serverError());
+
+            if ($ambiguousRemoteFailure) {
+                $order->forceFill([
+                    'provisioning_error' => mb_substr(
+                        'Pterodactyl menerima atau mungkin menerima permintaan create tetapi respons tidak pasti. Order menunggu rekonsiliasi otomatis. External ID: '.$order->uuid.'. Detail: '.$exception->getMessage(),
+                        0,
+                        4000
+                    ),
+                ])->save();
+
+                AdminAuditLog::record('hosting_order.provisioning_reconciliation_required', $order, [
+                    'external_id' => $order->uuid,
+                    'error' => mb_substr($exception->getMessage(), 0, 500),
+                ]);
+
+                throw ValidationException::withMessages([
+                    'provisioning' => 'Respons Pterodactyl tidak pasti. Saldo dan Allocation tetap ditahan sementara sistem memeriksa ulang server secara otomatis. Jangan melakukan pembelian ulang.',
+                ]);
+            }
+
             if ($createdServerId) {
                 try {
                     $this->api->deleteServer($createdServerId);
