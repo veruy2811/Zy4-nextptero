@@ -29,6 +29,18 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('client_max_body_size 132m;', $script);
         $this->assertStringContainsString('PHP_INI_TOUCHED', $script);
         $this->assertStringContainsString('php-fpm.ini', $script);
+    }
+
+    public function test_installer_collects_smtp_and_escapes_env_values_safely(): void
+    {
+        $script = file_get_contents(base_path('install.sh'));
+
+        $this->assertStringContainsString('SMTP host', $script);
+        $this->assertStringContainsString('SMTP encryption (tls/ssl)', $script);
+        $this->assertStringContainsString('MAIL_PASSWORD', $script);
+        $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
+        $this->assertStringContainsString('preg_quote($key', $script);
+        $this->assertStringContainsString('MAIL_SCHEME', $script);
         $this->assertStringContainsString('SMTP host', $script);
         $this->assertStringContainsString('MAIL_HOST', $script);
         $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);

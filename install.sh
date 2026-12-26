@@ -301,11 +301,27 @@ fi
 # Preserve custom integration keys/settings on updates; only managed keys are changed.
 set_env() {
   local key="$1" value="$2" file="$STAGE_DIR/.env"
-  if grep -q "^${key}=" "$file"; then
-    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
-  else
-    printf '%s=%s\n' "$key" "$value" >> "$file"
-  fi
+  php -r '
+    $file = $argv[1];
+    $key = $argv[2];
+    $value = $argv[3];
+    if (str_contains($value, "\n") || str_contains($value, "\r")) {
+      fwrite(STDERR, "Newlines are not allowed in .env values.\n");
+      exit(2);
+    }
+    $escaped = str_replace(["\\", "\"", "$"], ["\\\\", "\\\"", '\\$'], $value);
+    $line = $key . "=\"" . $escaped . "\"";
+    $content = file_get_contents($file);
+    $pattern = "/^" . preg_quote($key, "/") . "=.*$/m";
+    if (preg_match($pattern, $content)) {
+      $content = preg_replace_callback($pattern, static fn () => $line, $content, 1);
+    } else {
+      $content .= (str_ends_with($content, "\n") || $content === "" ? "" : "\n") . $line . "\n";
+    }
+    if (file_put_contents($file, $content) === false) {
+      exit(3);
+    }
+  ' "$file" "$key" "$value" || die "Gagal menyimpan konfigurasi $key."
 }
 set_env APP_NAME '"ZY4 Hosting"'
 set_env APP_ENV production
