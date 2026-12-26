@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AdminAuditLog;
 use App\Models\HostingOrder;
 use App\Models\HostingOrderRenewal;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -12,6 +15,8 @@ use Throwable;
 
 class HostingRenewalService
 {
+    private const RECONCILIATION_MESSAGE = 'Hasil aktivasi renewal belum dapat dipastikan. Saldo tetap ditahan dan sistem akan mencoba rekonsiliasi otomatis.';
+
     public function __construct(
         private readonly WalletService $wallet,
         private readonly PterodactylApi $api,
@@ -29,6 +34,7 @@ class HostingRenewalService
                 if ($existing->order?->user_id !== $user->id) {
                     throw ValidationException::withMessages(['renewal' => 'Token perpanjangan sudah digunakan.']);
                 }
+
                 return $existing;
             }
 
@@ -79,53 +85,218 @@ class HostingRenewalService
         }
 
         $order = $renewal->order;
+
         try {
             if ($order->status === 'suspended') {
                 $this->api->unsuspendServer((int) $order->pterodactyl_server_id);
-                $order->forceFill(['status' => 'active'])->save();
+            }
+        } catch (Throwable $exception) {
+            if ($this->isAmbiguous($exception)) {
+                $this->markReconciliationRequired($renewal, $order);
+
+                throw ValidationException::withMessages(['renewal' => self::RECONCILIATION_MESSAGE]);
             }
 
-            $renewal->forceFill(['status' => 'paid'])->save();
-            $order->user?->notify(new \App\Notifications\AccountActivityNotification([
-                'title' => 'Server berhasil diperpanjang',
-                'message' => 'Masa aktif '.$order->server_name.' berhasil diperpanjang sampai '.$renewal->new_expires_at->format('d/m/Y H:i').'.',
-                'url' => route('orders.show', $order),
-                'order_id' => $order->id,
-                'status' => 'success',
-            ]));
-            return $renewal->refresh();
-        } catch (Throwable $exception) {
-            DB::transaction(function () use ($renewal, $order, $user, $exception): void {
-                $lockedOrder = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
-                $this->wallet->credit(
-                    $user,
-                    (int) $renewal->amount,
-                    'hosting-renewal-refund-'.$renewal->idempotency_key,
-                    'Refund perpanjangan gagal',
-                    'hosting_order_renewal',
-                    $renewal->id,
-                );
-                $lockedOrder->forceFill([
-                    'expires_at' => $renewal->previous_expires_at,
-                    'status' => 'suspended',
-                ])->save();
-                $user->notify(new \App\Notifications\AccountActivityNotification([
-                    'title' => 'Perpanjangan gagal',
-                    'message' => 'Perpanjangan '.$lockedOrder->server_name.' gagal dan saldo dikembalikan.',
-                    'url' => route('orders.show', $lockedOrder),
-                    'order_id' => $lockedOrder->id,
-                    'status' => 'danger',
-                ]));
-                $renewal->forceFill([
-                    'status' => 'failed',
-                    'failure_reason' => mb_substr($exception->getMessage(), 0, 4000),
-                ])->save();
-            }, 3);
+            $this->refundFailedRenewal($renewal, $order, $exception);
 
             throw ValidationException::withMessages([
                 'renewal' => 'Perpanjangan gagal diproses. Saldo sudah dikembalikan otomatis.',
             ]);
         }
+
+        if ($this->finalizeRenewal($renewal)) {
+            $this->notifyPaidRenewal($renewal->refresh(), $order->refresh());
+        }
+
+        return $renewal->refresh();
+    }
+
+    /**
+     * Retry renewals whose remote unsuspend result could not be confirmed.
+     * The wallet remains debited until the remote operation is resolved.
+     */
+    public function recoverPending(int $limit = 20): int
+    {
+        $renewals = HostingOrderRenewal::query()
+            ->where('status', 'processing')
+            ->oldest()
+            ->limit(min(100, max(1, $limit)))
+            ->get();
+
+        $recovered = 0;
+
+        foreach ($renewals as $renewal) {
+            $order = $renewal->order;
+            if (! $order || ! in_array($order->status, ['active', 'suspended'], true)) {
+                continue;
+            }
+
+            try {
+                if ($order->status === 'suspended') {
+                    $this->api->unsuspendServer((int) $order->pterodactyl_server_id);
+                }
+
+                if ($this->finalizeRenewal($renewal)) {
+                    $renewal->refresh();
+                    $order->refresh();
+                    $this->notifyPaidRenewal($renewal, $order);
+                    $recovered++;
+                }
+            } catch (Throwable $exception) {
+                if ($this->isAmbiguous($exception)) {
+                    $this->markReconciliationRequired($renewal, $order);
+
+                    continue;
+                }
+
+                $this->refundFailedRenewal($renewal, $order, $exception);
+            }
+        }
+
+        return $recovered;
+    }
+
+    private function finalizeRenewal(HostingOrderRenewal $renewal): bool
+    {
+        return DB::transaction(function () use ($renewal): bool {
+            $lockedRenewal = HostingOrderRenewal::query()
+                ->whereKey($renewal->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRenewal->status !== 'processing') {
+                return false;
+            }
+
+            $order = HostingOrder::query()
+                ->whereKey($lockedRenewal->hosting_order_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! in_array($order->status, ['active', 'suspended'], true)) {
+                return false;
+            }
+
+            if ($order->status === 'suspended') {
+                $order->forceFill(['status' => 'active'])->save();
+            }
+
+            $lockedRenewal->forceFill([
+                'status' => 'paid',
+                'failure_reason' => null,
+            ])->save();
+
+            AdminAuditLog::record('hosting_order.renewal_paid', $order, [
+                'renewal_id' => $lockedRenewal->id,
+                'amount' => (int) $lockedRenewal->amount,
+                'expires_at' => $lockedRenewal->new_expires_at?->toIso8601String(),
+            ]);
+
+            return true;
+        }, 3);
+    }
+
+    private function markReconciliationRequired(HostingOrderRenewal $renewal, HostingOrder $order): void
+    {
+        DB::transaction(function () use ($renewal, $order): void {
+            $locked = HostingOrderRenewal::query()
+                ->whereKey($renewal->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'processing') {
+                return;
+            }
+
+            $message = 'Remote unsuspend outcome is ambiguous; automatic reconciliation is pending.';
+            if ($locked->failure_reason !== $message) {
+                $locked->forceFill(['failure_reason' => $message])->save();
+                AdminAuditLog::record('hosting_order.renewal_reconciliation_required', $order, [
+                    'renewal_id' => $locked->id,
+                    'order_uuid' => $order->uuid,
+                ]);
+            }
+        }, 3);
+    }
+
+    private function refundFailedRenewal(
+        HostingOrderRenewal $renewal,
+        HostingOrder $order,
+        Throwable $exception,
+    ): void {
+        DB::transaction(function () use ($renewal, $order, $exception): void {
+            $lockedRenewal = HostingOrderRenewal::query()
+                ->whereKey($renewal->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRenewal->status !== 'processing') {
+                return;
+            }
+
+            $lockedOrder = HostingOrder::query()
+                ->whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $user = $lockedOrder->user;
+            if (! $user) {
+                return;
+            }
+
+            $this->wallet->credit(
+                $user,
+                (int) $lockedRenewal->amount,
+                'hosting-renewal-refund-'.$lockedRenewal->idempotency_key,
+                'Refund perpanjangan gagal',
+                'hosting_order_renewal',
+                $lockedRenewal->id,
+            );
+
+            $lockedOrder->forceFill([
+                'expires_at' => $lockedRenewal->previous_expires_at,
+                'status' => 'suspended',
+            ])->save();
+
+            $lockedRenewal->forceFill([
+                'status' => 'failed',
+                'failure_reason' => mb_substr($exception->getMessage(), 0, 4000),
+            ])->save();
+
+            $user->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Perpanjangan gagal',
+                'message' => 'Perpanjangan '.$lockedOrder->server_name.' gagal dan saldo dikembalikan.',
+                'url' => route('orders.show', $lockedOrder),
+                'order_id' => $lockedOrder->id,
+                'status' => 'danger',
+            ]));
+
+            AdminAuditLog::record('hosting_order.renewal_refunded', $lockedOrder, [
+                'renewal_id' => $lockedRenewal->id,
+                'amount' => (int) $lockedRenewal->amount,
+            ]);
+        }, 3);
+    }
+
+    private function notifyPaidRenewal(HostingOrderRenewal $renewal, HostingOrder $order): void
+    {
+        $order->user?->notify(new \App\Notifications\AccountActivityNotification([
+            'title' => 'Server berhasil diperpanjang',
+            'message' => 'Masa aktif '.$order->server_name.' berhasil diperpanjang sampai '.$renewal->new_expires_at->format('d/m/Y H:i').'.',
+            'url' => route('orders.show', $order),
+            'order_id' => $order->id,
+            'status' => 'success',
+        ]));
+    }
+
+    private function isAmbiguous(Throwable $exception): bool
+    {
+        if ($exception instanceof ConnectionException) {
+            return true;
+        }
+
+        return $exception instanceof RequestException
+            && $exception->response->serverError();
     }
 
     private function addPeriod($date, string $period)
