@@ -135,13 +135,6 @@ class HostingRenewalService
                 if ($order->status === 'suspended') {
                     $this->api->unsuspendServer((int) $order->pterodactyl_server_id);
                 }
-
-                if ($this->finalizeRenewal($renewal)) {
-                    $renewal->refresh();
-                    $order->refresh();
-                    $this->notifyPaidRenewal($renewal, $order);
-                    $recovered++;
-                }
             } catch (Throwable $exception) {
                 if ($this->isAmbiguous($exception) || filled($renewal->failure_reason)) {
                     $this->markReconciliationRequired($renewal, $order);
@@ -150,6 +143,15 @@ class HostingRenewalService
                 }
 
                 $this->refundFailedRenewal($renewal, $order, $exception);
+
+                continue;
+            }
+
+            if ($this->finalizeRenewal($renewal)) {
+                $renewal->refresh();
+                $order->refresh();
+                $this->notifyPaidRenewal($renewal, $order);
+                $recovered++;
             }
         }
 
