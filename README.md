@@ -31,10 +31,10 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 
 ### Pterodactyl integration
 - Existing Pterodactyl Application API connection and read-only connection test.
-- Synchronization of Eggs (including Egg variables), Nodes, and Allocations.
+- Synchronization of Eggs (including Egg variables), Nodes, Allocations, and external server resource reservations. The Application API key needs read access to the Servers endpoint.
 - Admin allowlist of Nodes per product.
 - Automatic Allocation selection from allowed Nodes; occupied allocations and Nodes in maintenance are excluded.
-- Capacity-aware placement checks remaining RAM and disk before provisioning; Node priority breaks ties between similarly loaded Nodes.
+- Capacity-aware placement checks remaining RAM and disk before provisioning, including reservations from servers created directly in Pterodactyl; Node priority breaks ties between similarly loaded Nodes. External server usage is refreshed every five minutes and when an admin syncs Nodes.
 - Orders are charged once and queued when free capacity or Allocation is unavailable; a scheduled worker retries automatically.
 - Admins can manually assign an available Allocation to a queued order, with an audited override of the product Node allowlist.
 - Automatic server provisioning using the configured Egg, limits, Docker image, startup command, and environment.
@@ -143,9 +143,9 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 - Landing page custom, katalog, detail produk, dan dashboard customer/admin.
 - Pengaturan profil pelanggan: ubah nama/email, verifikasi ulang email, dan ubah password dengan verifikasi password saat ini.
 - Admin mengatur nama/harga produk, periode tagihan, resource, Egg, Docker image, startup/environment, stok, backup, database, dan batas fitur.
-- Sinkronisasi Egg beserta variabel, Node, dan Allocation Pterodactyl.
+- Sinkronisasi Egg beserta variabel, Node, Allocation, dan reservasi resource server eksternal. Application API key harus memiliki izin baca untuk endpoint Servers.
 - Admin memilih Node yang boleh dipakai tiap produk; Allocation dipilih otomatis dari Node yang diizinkan.
-- Penempatan server memperhitungkan sisa RAM dan disk; prioritas Node menjadi penentu saat kapasitas seimbang.
+- Penempatan server memperhitungkan sisa RAM dan disk, termasuk reservasi server yang dibuat langsung dari panel Pterodactyl. Pemakaian server eksternal disinkronkan otomatis setiap lima menit dan saat admin menyinkronkan Node; prioritas Node menjadi penentu saat kapasitas seimbang.
 - Pesanan masuk antrean otomatis jika Allocation atau kapasitas belum tersedia; worker mencoba kembali setiap menit.
 - Admin dapat menetapkan Allocation manual untuk pesanan antrean, termasuk override allowlist dengan audit log.
 - Checkout wallet, order, provisioning otomatis, refund jika gagal, dan recovery jika proses provisioning terhenti.
