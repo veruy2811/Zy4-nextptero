@@ -352,7 +352,7 @@ class HostingProvisioningService
                 $right->disk_mb > 0 ? $rightDisk / $right->disk_mb : 0
             );
 
-            return ($leftRatio <=> $rightRatio) ?: ((int) $right->priority <=> (int) $left->priority);
+            return ((int) $right->priority <=> (int) $left->priority) ?: ($leftRatio <=> $rightRatio);
         });
 
         foreach ($orderedNodes as $node) {
