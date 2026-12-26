@@ -59,6 +59,12 @@ jobs:
           find app bootstrap config database public resources routes tests -type f -name '*.php' -print0 2>/dev/null | xargs -0 -r -n1 php -l
           php -l artisan
 
+      - name: Laravel route and Blade smoke checks
+        run: |
+          php artisan route:list --except-vendor
+          php artisan view:cache
+          php artisan view:clear
+
   php82-compat:
     needs: validate
     runs-on: ubuntu-latest
