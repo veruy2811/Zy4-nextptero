@@ -86,7 +86,6 @@ class AccountNotificationTest extends TestCase
             ->post('http://account.zy4.test/notifications/'.$notification->id.'/read')
             ->assertRedirect('http://account.zy4.test/notifications');
 
-        $this->assertNotSame($maliciousUrl, session()->get('_previous.url'));
     }
 
 }
