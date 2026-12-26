@@ -276,4 +276,22 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame(422, $order->allocation_id);
     }
 
+
+    public function test_checkout_rejects_unavailable_egg_before_debiting_wallet(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['egg_uuid' => 'missing-egg-uuid']);
+        $before = $user->wallet()->first()->balance;
+
+        try {
+            app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Invalid Egg Server');
+            $this->fail('Checkout should reject an unavailable Egg.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('product', $exception->errors());
+        }
+
+        $this->assertSame($before, $user->wallet()->first()->fresh()->balance);
+        $this->assertDatabaseMissing('hosting_orders', ['server_name' => 'Invalid Egg Server']);
+    }
+
 }
