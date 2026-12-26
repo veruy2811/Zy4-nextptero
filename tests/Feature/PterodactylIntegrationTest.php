@@ -372,4 +372,38 @@ class PterodactylIntegrationTest extends TestCase
         $this->assertSame(0, $node->external_used_disk_mb);
     }
 
+    public function test_unlimited_external_server_limits_reserve_the_entire_node_capacity(): void
+    {
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Singapore-01',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('j', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/servers*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 57,
+                        'external_id' => 'unlimited-server-57',
+                        'node' => 10,
+                        'limits' => ['memory' => 0, 'disk' => 0],
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+        ]);
+
+        $this->artisan('zy4:sync-pterodactyl-capacity')->assertExitCode(0);
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame(65536, $node->external_used_memory_mb);
+        $this->assertSame(1000000, $node->external_used_disk_mb);
+    }
+
 }
