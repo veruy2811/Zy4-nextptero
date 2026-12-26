@@ -102,7 +102,7 @@ class HostingOrderController extends Controller
             ),
         ]);
 
-        $order->user?->notify(new \\App\\Notifications\\AccountActivityNotification([
+        $order->user?->notify(new \App\Notifications\AccountActivityNotification([
             'title' => 'Allocation pesanan ditetapkan',
             'message' => 'Admin telah menetapkan lokasi server. Sistem akan melanjutkan provisioning otomatis.',
             'url' => route('orders.show', $order),
