@@ -1,13 +1,14 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\Setting;
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Http;
-use Tests\TestCase;
+use App\\Models\\PterodactylEgg;
+use App\\Models\\Setting;
+use App\\Models\\User;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Crypt;
+use Illuminate\\Support\\Facades\\Http;
+use Tests\\TestCase;
 
 class PterodactylIntegrationTest extends TestCase
 {
@@ -78,6 +79,83 @@ class PterodactylIntegrationTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer ptla_'.str_repeat('b', 40))
         );
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'pterodactyl.connection.tested']);
+    }
+
+    public function test_admin_can_sync_nests_and_eggs_with_environment_variables(): void
+    {
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('c', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/nests*' => Http::response([
+                'data' => [['attributes' => ['id' => 5, 'name' => 'Minecraft']]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+            'panel.example.test/api/application/nests/5/eggs*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 17,
+                        'uuid' => 'egg-uuid-minecraft',
+                        'name' => 'Paper',
+                        'description' => 'Paper Minecraft server',
+                        'docker_image' => 'ghcr.io/pterodactyl/yolks:java_21',
+                        'startup' => 'java -jar server.jar',
+                        'config' => ['files' => [], 'startup' => ['done' => 'Done']],
+                        'script' => ['privileged' => true],
+                    ],
+                    'relationships' => [
+                        'variables' => ['data' => [[
+                            'attributes' => ['name' => 'Server Jar', 'env_variable' => 'SERVER_JARFILE', 'default_value' => 'server.jar'],
+                        ]]],
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+        ]);
+
+        $this->actingAs($this->admin())
+            ->post('http://account.zy4.test/admin/pterodactyl/sync-eggs')
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('pterodactyl_eggs', [
+            'pterodactyl_id' => 17,
+            'nest_id' => 5,
+            'uuid' => 'egg-uuid-minecraft',
+            'name' => 'Paper',
+            'is_available' => true,
+        ]);
+        $egg = PterodactylEgg::query()->where('pterodactyl_id', 17)->firstOrFail();
+        $this->assertSame('SERVER_JARFILE', data_get($egg->config, 'variables.0.attributes.env_variable'));
+        $this->assertDatabaseHas('admin_audit_logs', ['action' => 'pterodactyl.eggs.synced']);
+    }
+
+    public function test_failed_egg_sync_preserves_previous_catalog(): void
+    {
+        PterodactylEgg::create([
+            'pterodactyl_id' => 99,
+            'nest_id' => 9,
+            'nest_name' => 'Existing',
+            'uuid' => 'existing-egg-uuid',
+            'name' => 'Existing Egg',
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('d', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/nests*' => Http::response(['errors' => [['detail' => 'Unauthorized']]], 401),
+        ]);
+
+        $this->actingAs($this->admin())
+            ->post('http://account.zy4.test/admin/pterodactyl/sync-eggs')
+            ->assertRedirect()
+            ->assertSessionHasErrors('sync');
+
+        $this->assertDatabaseHas('pterodactyl_eggs', [
+            'pterodactyl_id' => 99,
+            'is_available' => true,
+        ]);
     }
 
     public function test_customer_cannot_access_pterodactyl_settings(): void

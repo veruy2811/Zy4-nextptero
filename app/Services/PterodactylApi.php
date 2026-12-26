@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Services;
+namespace App\\Services;
 
-use App\Models\Setting;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Http;
+use App\\Models\\Setting;
+use Illuminate\\Http\\Client\\PendingRequest;
+use Illuminate\\Support\\Facades\\Crypt;
+use Illuminate\\Support\\Facades\\Http;
 use RuntimeException;
 
 class PterodactylApi
@@ -21,14 +21,14 @@ class PterodactylApi
 
         try {
             $apiKey = Crypt::decryptString($encryptedKey);
-        } catch (\Throwable) {
+        } catch (\\Throwable) {
             throw new RuntimeException('Application API key tidak dapat dibuka. Simpan ulang API key di pengaturan.');
         }
 
         return Http::baseUrl(rtrim($baseUrl, '/').'/api/application/')
             ->acceptJson()
             ->withToken($apiKey)
-            ->timeout(12)
+            ->timeout(20)
             ->connectTimeout(5);
     }
 
@@ -52,33 +52,61 @@ class PterodactylApi
         ];
     }
 
-    /** Read-only helpers for the upcoming product and Egg synchronization module. */
     public function locations(): array
     {
-        return $this->getData('locations');
+        return $this->getAllData('locations');
     }
 
     public function nodes(): array
     {
-        return $this->getData('nodes');
+        return $this->getAllData('nodes');
     }
 
     public function nests(): array
     {
-        return $this->getData('nests');
+        return $this->getAllData('nests');
     }
 
-    private function getData(string $endpoint): array
+    public function eggs(int $nestId): array
     {
-        $payload = $this->request()->get($endpoint, ['per_page' => 100])->throw()->json();
+        return $this->getAllData('nests/'.$nestId.'/eggs', ['include' => 'variables']);
+    }
 
-        if (! is_array($payload) || ! is_array($payload['data'] ?? null)) {
-            throw new RuntimeException('Respons endpoint '.$endpoint.' tidak valid.');
-        }
+    /**
+     * Fetch every page before returning. A failed page throws so callers never
+     * mistake a partial catalog for a complete synchronization.
+     */
+    private function getAllData(string $endpoint, array $extraQuery = []): array
+    {
+        $items = [];
+        $page = 1;
+        $totalPages = 1;
 
-        return array_map(
-            static fn (array $item): array => $item['attributes'] ?? $item,
-            $payload['data']
-        );
+        do {
+            $payload = $this->request()
+                ->get($endpoint, [...$extraQuery, 'per_page' => 100, 'page' => $page])
+                ->throw()
+                ->json();
+
+            if (! is_array($payload) || ! is_array($payload['data'] ?? null)) {
+                throw new RuntimeException('Respons endpoint '.$endpoint.' tidak valid.');
+            }
+
+            foreach ($payload['data'] as $item) {
+                if (is_array($item)) {
+                    $items[] = $item['attributes'] ?? $item;
+                }
+            }
+
+            $reportedPages = data_get($payload, 'meta.pagination.total_pages');
+            $totalPages = is_numeric($reportedPages) ? max(1, (int) $reportedPages) : $page;
+            $page++;
+
+            if ($page > 1001) {
+                throw new RuntimeException('Sinkronisasi dihentikan karena jumlah halaman API melebihi batas aman.');
+            }
+        } while ($page <= $totalPages);
+
+        return $items;
     }
 }
