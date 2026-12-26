@@ -27,6 +27,7 @@ class PterodactylApi
         }
 
         return Http::baseUrl(rtrim($baseUrl, '/').'/api/application/')
+            ->withOptions(['allow_redirects' => false])
             ->acceptJson()
             ->withToken($apiKey)
             ->timeout(20)
