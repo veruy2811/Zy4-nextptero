@@ -10,6 +10,7 @@
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
         <env name="APP_DEBUG" value="true"/>
         <env name="LANDING_DOMAIN" value="zy4.test"/>
         <env name="PANEL_DOMAIN" value="panel.zy4.test"/>
