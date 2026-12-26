@@ -150,7 +150,7 @@ say "Pterodactyl terdeteksi: $PTERO_VERSION; framework Laravel $PTERO_LARAVEL_VE
 say "Installer tidak akan mengubah file inti Pterodactyl."
 
 if [[ -e "$APP_DIR" ]]; then
-  [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 yang dikenali."
+  [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" && -f "$APP_DIR/.env" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 lengkap (.env/artisan wajib ada)."
   warn "Direktori aplikasi sudah ada. Mode update akan membuat backup sebelum mengganti source."
   if [[ -f "$APP_DIR/.env" ]]; then
     EXISTING_APP_ENV="$(grep -m1 '^APP_ENV=' "$APP_DIR/.env" | cut -d= -f2- | tr -d '"' || true)"
