@@ -66,7 +66,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/servers', [HostingOrderController::class, 'servers'])->name('servers.index');
             Route::get('/settings/pterodactyl-client', [ClientApiKeyController::class, 'show'])->name('client-api-key.show');
             Route::put('/settings/pterodactyl-client', [ClientApiKeyController::class, 'update'])->middleware('throttle:5,10')->name('client-api-key.update');
-            Route::delete('/settings/pterodactyl-client', [ClientApiKeyController::class, 'destroy'])->name('client-api-key.destroy');
+            Route::delete('/settings/pterodactyl-client', [ClientApiKeyController::class, 'destroy'])->middleware('throttle:5,10')->name('client-api-key.destroy');
             Route::get('/servers/{order}/console', [ServerControlController::class, 'console'])->name('servers.console');
             Route::get('/servers/{order}/console/credentials', [ServerControlController::class, 'websocket'])->middleware('throttle:30,1')->name('servers.console.credentials');
             Route::get('/servers/{order}/resources', [ServerControlController::class, 'resources'])->middleware('throttle:30,1')->name('servers.resources');
@@ -75,19 +75,19 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::post('/servers/{order}/command', [ServerControlController::class, 'command'])->middleware('throttle:30,1')->name('servers.command');
             Route::get('/servers/{order}/backups', [ServerResourceController::class, 'backups'])->name('servers.backups');
             Route::post('/servers/{order}/backups', [ServerResourceController::class, 'createBackup'])->middleware('throttle:5,10')->name('servers.backups.create');
-            Route::post('/servers/{order}/backups/{backup}/restore', [ServerResourceController::class, 'restoreBackup'])->name('servers.backups.restore');
-            Route::delete('/servers/{order}/backups/{backup}', [ServerResourceController::class, 'deleteBackup'])->name('servers.backups.delete');
+            Route::post('/servers/{order}/backups/{backup}/restore', [ServerResourceController::class, 'restoreBackup'])->middleware('throttle:5,1')->name('servers.backups.restore');
+            Route::delete('/servers/{order}/backups/{backup}', [ServerResourceController::class, 'deleteBackup'])->middleware('throttle:10,1')->name('servers.backups.delete');
             Route::get('/servers/{order}/databases', [ServerResourceController::class, 'databases'])->name('servers.databases');
-            Route::post('/servers/{order}/databases', [ServerResourceController::class, 'createDatabase'])->name('servers.databases.create');
-            Route::post('/servers/{order}/databases/{database}/rotate', [ServerResourceController::class, 'rotateDatabase'])->name('servers.databases.rotate');
-            Route::delete('/servers/{order}/databases/{database}', [ServerResourceController::class, 'deleteDatabase'])->name('servers.databases.delete');
+            Route::post('/servers/{order}/databases', [ServerResourceController::class, 'createDatabase'])->middleware('throttle:5,1')->name('servers.databases.create');
+            Route::post('/servers/{order}/databases/{database}/rotate', [ServerResourceController::class, 'rotateDatabase'])->middleware('throttle:5,1')->name('servers.databases.rotate');
+            Route::delete('/servers/{order}/databases/{database}', [ServerResourceController::class, 'deleteDatabase'])->middleware('throttle:10,1')->name('servers.databases.delete');
             Route::get('/servers/{order}/files', [FileManagerController::class, 'index'])->name('servers.files');
             Route::get('/servers/{order}/files/edit', [FileManagerController::class, 'edit'])->name('servers.files.edit');
-            Route::put('/servers/{order}/files/edit', [FileManagerController::class, 'update'])->name('servers.files.update');
+            Route::put('/servers/{order}/files/edit', [FileManagerController::class, 'update'])->middleware('throttle:20,1')->name('servers.files.update');
             Route::post('/servers/{order}/files/upload', [FileManagerController::class, 'upload'])->middleware('throttle:10,1')->name('servers.files.upload');
-            Route::post('/servers/{order}/files/folder', [FileManagerController::class, 'createFolder'])->name('servers.files.folder');
-            Route::post('/servers/{order}/files/delete', [FileManagerController::class, 'delete'])->name('servers.files.delete');
-            Route::post('/servers/{order}/files/rename', [FileManagerController::class, 'rename'])->name('servers.files.rename');
+            Route::post('/servers/{order}/files/folder', [FileManagerController::class, 'createFolder'])->middleware('throttle:10,1')->name('servers.files.folder');
+            Route::post('/servers/{order}/files/delete', [FileManagerController::class, 'delete'])->middleware('throttle:10,1')->name('servers.files.delete');
+            Route::post('/servers/{order}/files/rename', [FileManagerController::class, 'rename'])->middleware('throttle:10,1')->name('servers.files.rename');
             Route::get('/servers/{order}/files/download', [FileManagerController::class, 'download'])->name('servers.files.download');
 
             Route::get('/wallet/topups', [TopUpController::class, 'index'])->name('topups.index');

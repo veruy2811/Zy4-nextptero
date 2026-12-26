@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 027
 IFS=$'\n\t'
 
 # ZY4 NextPtero remote installer.
@@ -382,9 +383,13 @@ if [[ -d "$APP_DIR" ]]; then
 fi
 mv "$STAGE_DIR" "$APP_DIR"
 APP_DEPLOYED=1
-chown -R www-data:www-data "$APP_DIR"
+chown -R root:www-data "$APP_DIR"
 find "$APP_DIR" -type d -exec chmod 755 {} \;
-find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 775 {} \;
+find "$APP_DIR" -type f ! -name .env -exec chmod 644 {} \;
+chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"
+chmod 640 "$APP_DIR/.env"
+find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750 {} \;
+find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640 {} \;
 
 say "Membuat virtual host Nginx terpisah..."
 NGINX_BACKUP="$BACKUP_DIR/nginx-$(date +%Y%m%d-%H%M%S)"
@@ -407,7 +412,9 @@ server {
     client_body_timeout 180s;
 
     add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     location / {
         try_files \$uri \$uri/ /index.php?\$query_string;

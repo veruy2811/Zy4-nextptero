@@ -52,4 +52,20 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
         $this->assertStringContainsString('MAIL_PASSWORD', $script);
     }
+
+    public function test_installer_restricts_environment_and_private_storage_permissions(): void
+    {
+        $script = file_get_contents(base_path('install.sh'));
+
+        $this->assertStringContainsString('add_header X-Frame-Options DENY always;', $script);
+        $this->assertStringContainsString('add_header Strict-Transport-Security "max-age=31536000" always;', $script);
+        $this->assertStringContainsString('umask 027', $script);
+        $this->assertStringContainsString('chown -R root:www-data "$APP_DIR"', $script);
+        $this->assertStringContainsString('chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"', $script);
+        $this->assertStringContainsString('find "$APP_DIR" -type f ! -name .env -exec chmod 644', $script);
+        $this->assertStringContainsString('chmod 640 "$APP_DIR/.env"', $script);
+        $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750', $script);
+        $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640', $script);
+    }
+
 }

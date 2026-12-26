@@ -42,6 +42,7 @@ class PterodactylClientApi
         }
 
         return Http::baseUrl(rtrim($baseUrl, '/').'/api/client/')
+            ->withOptions(['allow_redirects' => false])
             ->acceptJson()
             ->withToken($key)
             ->timeout(15)
@@ -56,6 +57,7 @@ class PterodactylClientApi
         }
 
         $payload = Http::baseUrl(rtrim($baseUrl, '/').'/api/client/')
+            ->withOptions(['allow_redirects' => false])
             ->acceptJson()
             ->withToken($key)
             ->timeout(15)
@@ -152,10 +154,15 @@ class PterodactylClientApi
         $separator = str_contains($url, '?') ? '&' : '?';
         $uploadUrl = $url.$separator.'directory='.rawurlencode($directory);
 
-        Http::timeout(120)
+        $response = Http::withOptions(['allow_redirects' => false])
+            ->timeout(120)
             ->attach('files', $file->getContent(), $file->getClientOriginalName())
-            ->post($uploadUrl)
-            ->throw();
+            ->post($uploadUrl);
+
+        if (! $response->successful()) {
+            $response->throw();
+            throw new RuntimeException('Upload file ke Wings gagal atau mengembalikan redirect yang tidak diizinkan.');
+        }
     }
 
     public function createFolder(User $user, HostingOrder $order, string $root, string $name): void

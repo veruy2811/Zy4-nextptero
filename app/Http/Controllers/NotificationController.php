@@ -12,7 +12,22 @@ class NotificationController extends Controller
         $item = $request->user()->notifications()->whereKey($notification)->firstOrFail();
         $item->markAsRead();
         $url = data_get($item->data, 'url');
-        if (is_string($url) && str_starts_with($url, url('/'))) return redirect()->to($url);
+        if (is_string($url)) {
+            $target = parse_url($url);
+            $origin = parse_url(url('/'));
+            $sameOrigin = is_array($target)
+                && is_array($origin)
+                && ! isset($target['user'])
+                && ! isset($target['pass'])
+                && strtolower((string) ($target['scheme'] ?? '')) === strtolower((string) ($origin['scheme'] ?? ''))
+                && strtolower((string) ($target['host'] ?? '')) === strtolower((string) ($origin['host'] ?? ''))
+                && (int) ($target['port'] ?? 0) === (int) ($origin['port'] ?? 0);
+
+            if ($sameOrigin) {
+                return redirect()->to($url);
+            }
+        }
+
         return back();
     }
 }

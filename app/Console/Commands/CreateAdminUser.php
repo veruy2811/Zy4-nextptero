@@ -9,12 +9,18 @@ use Illuminate\Support\Facades\Validator;
 
 class CreateAdminUser extends Command
 {
-    protected $signature = 'zy4:admin:create';
+    protected $signature = 'zy4:admin:create {--ensure : Skip prompts when an admin already exists}';
 
     protected $description = 'Create the first administrator or explicitly promote an existing account.';
 
     public function handle(): int
     {
+        if ($this->option('ensure') && User::query()->where('is_admin', true)->exists()) {
+            $this->info('Admin ZY4 sudah tersedia; tidak ada akun baru yang dibuat.');
+
+            return self::SUCCESS;
+        }
+
         $name = trim((string) $this->ask('Nama admin'));
         $email = strtolower(trim((string) $this->ask('Email admin')));
 
@@ -46,7 +52,7 @@ class CreateAdminUser extends Command
                 return self::SUCCESS;
             }
 
-            $existing->forceFill(['is_admin' => true])->save();
+            $existing->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
             $this->info("Akun {$email} sekarang menjadi administrator.");
 
             return self::SUCCESS;
@@ -75,7 +81,7 @@ class CreateAdminUser extends Command
                 'password' => $password,
             ]);
 
-            $user->forceFill(['is_admin' => true])->save();
+            $user->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
         });
 
         $this->info("Administrator {$email} berhasil dibuat.");

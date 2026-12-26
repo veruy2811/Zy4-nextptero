@@ -64,4 +64,50 @@ class AccountNotificationTest extends TestCase
 
         $this->assertNull($notification->fresh()->read_at);
     }
+
+    public function test_notification_cannot_redirect_to_a_host_sharing_the_account_domain_prefix(): void
+    {
+        $user = User::create([
+            'name' => 'Redirect User',
+            'email' => 'redirect-notification@example.test',
+            'password' => 'password',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $maliciousUrl = 'http://account.zy4.test.evil.example/phishing';
+        $user->notify(new AccountActivityNotification([
+            'title' => 'Untrusted link',
+            'message' => 'Open notification',
+            'url' => $maliciousUrl,
+        ]));
+        $notification = $user->notifications()->firstOrFail();
+
+        $this->actingAs($user)
+            ->from('http://account.zy4.test/notifications')
+            ->post('http://account.zy4.test/notifications/'.$notification->id.'/read')
+            ->assertRedirect('http://account.zy4.test/notifications');
+
+    }
+
+
+    public function test_notification_redirect_rejects_same_origin_url_with_userinfo(): void
+    {
+        $user = User::create([
+            'name' => 'Userinfo Redirect User',
+            'email' => 'userinfo-redirect@example.test',
+            'password' => 'password',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $user->notify(new AccountActivityNotification([
+            'title' => 'Userinfo link',
+            'message' => 'Open notification',
+            'url' => 'http://attacker@account.zy4.test/orders/1',
+        ]));
+        $notification = $user->notifications()->firstOrFail();
+
+        $this->actingAs($user)
+            ->from('http://account.zy4.test/notifications')
+            ->post('http://account.zy4.test/notifications/'.$notification->id.'/read')
+            ->assertRedirect('http://account.zy4.test/notifications');
+    }
+
 }
