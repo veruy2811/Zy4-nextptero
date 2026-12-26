@@ -77,6 +77,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/servers/{order}/files', [FileManagerController::class, 'index'])->name('servers.files');
             Route::get('/servers/{order}/files/edit', [FileManagerController::class, 'edit'])->name('servers.files.edit');
             Route::put('/servers/{order}/files/edit', [FileManagerController::class, 'update'])->name('servers.files.update');
+            Route::post('/servers/{order}/files/upload', [FileManagerController::class, 'upload'])->middleware('throttle:10,1')->name('servers.files.upload');
             Route::post('/servers/{order}/files/folder', [FileManagerController::class, 'createFolder'])->name('servers.files.folder');
             Route::post('/servers/{order}/files/delete', [FileManagerController::class, 'delete'])->name('servers.files.delete');
             Route::post('/servers/{order}/files/rename', [FileManagerController::class, 'rename'])->name('servers.files.rename');

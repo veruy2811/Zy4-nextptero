@@ -106,6 +106,24 @@ class PterodactylClientApi
         $this->request($user)->withBody($content, 'text/plain')->post('servers/'.$order->server_identifier.'/files/write?file='.rawurlencode($path))->throw();
     }
 
+    public function uploadFile(User $user, HostingOrder $order, \Illuminate\Http\UploadedFile $file, string $directory): void
+    {
+        $this->ownedOrder($user, $order);
+        $url = $this->request($user)
+            ->get('servers/'.$order->server_identifier.'/files/upload', ['directory' => $directory])
+            ->throw()
+            ->json('attributes.url');
+
+        if (! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
+            throw new RuntimeException('Pterodactyl tidak mengembalikan URL upload HTTPS yang valid.');
+        }
+
+        Http::timeout(120)
+            ->attach('files', $file->getContent(), $file->getClientOriginalName())
+            ->post($url, ['directory' => $directory])
+            ->throw();
+    }
+
     public function createFolder(User $user, HostingOrder $order, string $root, string $name): void
     {
         $this->ownedOrder($user, $order);

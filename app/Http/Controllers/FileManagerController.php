@@ -56,6 +56,19 @@ class FileManagerController extends Controller
         return redirect()->route('servers.files.edit', ['order' => $order, 'file' => $path])->with('status', 'File berhasil disimpan.');
     }
 
+    public function upload(Request $request, HostingOrder $order, PterodactylClientApi $api): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $validated = $request->validate([
+            'directory' => ['nullable', 'string', 'max:1024'],
+            'file' => ['required', 'file', 'max:102400'],
+        ]);
+        $directory = $this->safePath($validated['directory'] ?? '/');
+        $api->uploadFile($request->user(), $order, $validated['file'], $directory);
+
+        return back()->with('status', 'File berhasil diupload.');
+    }
+
     public function createFolder(Request $request, HostingOrder $order, PterodactylClientApi $api): RedirectResponse
     {
         $this->authorizeOrder($request, $order);
