@@ -124,11 +124,10 @@ PHP_BIN="$(command -v php8.3)"
 "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);' || die "ZY4 deployment mewajibkan PHP CLI 8.3."
 command -v mysql >/dev/null 2>&1 || die "MySQL/MariaDB client tidak ditemukan."
 command -v composer >/dev/null 2>&1 || die "Composer tidak ditemukan."
-composer --version | grep -Eq "Composer version 2\\." || die "Composer 2.x diperlukan."
+"$PHP_BIN" "$(command -v composer)" --version | grep -Eq "Composer version 2\\." || die "Composer 2.x diperlukan."
 FPM_VERSION="8.3"
 FPM_SOCKET="/run/php/php8.3-fpm.sock"
 [[ -S "$FPM_SOCKET" ]] || die "Socket PHP 8.3-FPM tidak ditemukan: $FPM_SOCKET"
-FPM_SERVICE="php8.3-fpm"
 [[ -f "/etc/php/8.3/fpm/php.ini" ]] || die "Konfigurasi PHP 8.3-FPM tidak ditemukan."
 
 PHP_INI_FILE="/etc/php/8.3/fpm/php.ini"
@@ -366,9 +365,9 @@ if [[ -z "$APP_KEY" ]]; then
 fi
 
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
-composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
-composer check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
-composer audit --working-dir="$STAGE_DIR"
+"$PHP_BIN" "$(command -v composer)" install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
+"$PHP_BIN" "$(command -v composer)" check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
+"$PHP_BIN" "$(command -v composer)" audit --working-dir="$STAGE_DIR"
 [[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
 "$PHP_BIN" "$STAGE_DIR/artisan" config:clear
 "$PHP_BIN" "$STAGE_DIR/artisan" migrate --force
