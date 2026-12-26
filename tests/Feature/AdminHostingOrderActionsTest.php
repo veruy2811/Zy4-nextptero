@@ -77,6 +77,11 @@ class AdminHostingOrderActionsTest extends TestCase
         $this->assertDatabaseHas('admin_audit_logs', [
             'action' => 'hosting_order.allocation_manually_assigned',
         ]);
+        $audit = \\App\\Models\\AdminAuditLog::query()
+            ->where('action', 'hosting_order.allocation_manually_assigned')
+            ->latest('id')
+            ->first();
+        $this->assertFalse((bool) data_get($audit?->metadata, 'outside_product_allowlist'));
     }
 
     public function test_admin_cannot_assign_allocation_outside_product_node_allowlist(): void
