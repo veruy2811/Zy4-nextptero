@@ -159,6 +159,14 @@ class HostingProvisioningService
                 'pterodactyl_server_id' => $createdServerId,
             ]);
 
+            $user->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Server berhasil dibuat',
+                'message' => 'Server '.$order->server_name.' berhasil diprovisioning dan siap digunakan.',
+                'url' => route('orders.show', $order),
+                'order_id' => $order->id,
+                'status' => 'success',
+            ]));
+
             return $order->refresh();
         } catch (Throwable $exception) {
             if ($createdServerId) {
@@ -194,6 +202,14 @@ class HostingProvisioningService
                 if ($product && $product->stock !== null) {
                     $product->increment('stock');
                 }
+
+                $user->notify(new \App\Notifications\AccountActivityNotification([
+                    'title' => 'Provisioning gagal',
+                    'message' => 'Pembuatan server '.$locked->server_name.' gagal. Saldo sudah dikembalikan otomatis.',
+                    'url' => route('orders.show', $locked),
+                    'order_id' => $locked->id,
+                    'status' => 'danger',
+                ]));
 
                 AdminAuditLog::record('hosting_order.provision_failed', $locked, [
                     'customer_id' => $user->id,

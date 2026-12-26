@@ -86,6 +86,13 @@ class HostingRenewalService
             }
 
             $renewal->forceFill(['status' => 'paid'])->save();
+            $order->user?->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Server berhasil diperpanjang',
+                'message' => 'Masa aktif '.$order->server_name.' berhasil diperpanjang sampai '.$renewal->new_expires_at->format('d/m/Y H:i').'.',
+                'url' => route('orders.show', $order),
+                'order_id' => $order->id,
+                'status' => 'success',
+            ]));
             return $renewal->refresh();
         } catch (Throwable $exception) {
             DB::transaction(function () use ($renewal, $order, $user, $exception): void {
@@ -102,6 +109,13 @@ class HostingRenewalService
                     'expires_at' => $renewal->previous_expires_at,
                     'status' => 'suspended',
                 ])->save();
+                $user->notify(new \App\Notifications\AccountActivityNotification([
+                    'title' => 'Perpanjangan gagal',
+                    'message' => 'Perpanjangan '.$lockedOrder->server_name.' gagal dan saldo dikembalikan.',
+                    'url' => route('orders.show', $lockedOrder),
+                    'order_id' => $lockedOrder->id,
+                    'status' => 'danger',
+                ]));
                 $renewal->forceFill([
                     'status' => 'failed',
                     'failure_reason' => mb_substr($exception->getMessage(), 0, 4000),

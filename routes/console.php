@@ -29,6 +29,13 @@ Artisan::command('zy4:expire-servers', function (PterodactylApi $api): void {
 
             $api->suspendServer((int) $order->pterodactyl_server_id);
             $order->forceFill(['status' => 'suspended'])->save();
+            $order->user?->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Server kedaluwarsa',
+                'message' => 'Server '.$order->server_name.' telah melewati masa aktif dan disuspend otomatis. Perpanjang untuk mengaktifkannya kembali.',
+                'url' => route('orders.show', $order),
+                'order_id' => $order->id,
+                'status' => 'warning',
+            ]));
             AdminAuditLog::record('hosting_order.expired', $order, [
                 'server_id' => $order->pterodactyl_server_id,
                 'expired_at' => $order->expires_at?->toIso8601String(),

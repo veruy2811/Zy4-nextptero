@@ -16,6 +16,7 @@ use App\Http\Controllers\ServerControlController;
 use App\Http\Controllers\FileManagerController;
 use App\Http\Controllers\ServerResourceController;
 use App\Http\Controllers\TopUpController;
+use App\Http\Controllers\NotificationController;
 use App\Models\Product;
 use Illuminate\Support\Facades\Route;
 
@@ -49,6 +50,8 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
         Route::middleware('verified')->group(function (): void {
             Route::get('/', fn () => redirect()->route('panel.dashboard'))->name('panel.home');
             Route::get('/dashboard', fn () => view('panel'))->name('panel.dashboard');
+            Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+            Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
             Route::get('/checkout/{product:slug}', [CheckoutController::class, 'show'])->name('checkout.show');
             Route::post('/checkout/{product:slug}', [CheckoutController::class, 'store'])->middleware('throttle:5,10')->name('checkout.store');
             Route::get('/orders', [HostingOrderController::class, 'index'])->name('orders.index');
