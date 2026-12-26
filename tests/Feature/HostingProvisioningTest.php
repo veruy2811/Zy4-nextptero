@@ -209,6 +209,42 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame(900, $processed?->pterodactyl_server_id);
     }
 
+    public function test_queue_worker_honors_an_admin_selected_allocation_outside_product_allowlist(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylNode::create([
+            'pterodactyl_id' => 20,
+            'name' => 'Admin Override Node',
+            'fqdn' => 'node20.example.test',
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 323,
+            'node_pterodactyl_id' => 20,
+            'ip' => '192.0.2.20',
+            'port' => 25567,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $order = HostingOrder::create([
+            'uuid' => (string) \\Illuminate\\Support\\Str::uuid(),
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'allocation_id' => 323,
+            'server_name' => 'Admin Override Server',
+            'amount' => 15000,
+            'billing_period' => 'monthly',
+            'status' => 'queued',
+        ]);
+        $this->fakeSuccessfulPterodactylApi();
+
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order);
+
+        $this->assertSame('active', $processed?->status);
+        $this->assertSame(323, $processed?->allocation_id);
+    }
+
     public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
     {
         [$user, $product] = $this->fixture();
