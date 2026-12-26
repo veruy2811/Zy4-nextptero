@@ -34,6 +34,9 @@ DB_EXISTED=0
 DB_BACKUP_NAME=""
 CRON_TOUCHED=0
 CRON_EXISTED=0
+PHP_INI_TOUCHED=0
+PHP_INI_FILE=""
+PHP_INI_SERVICE=""
 CRON_FILE="/etc/cron.d/zy4-nextptero"
 
 say(){ printf '\n\033[1;36m[ZY4]\033[0m %s\n' "$*"; }
@@ -62,6 +65,10 @@ cleanup(){
     elif [[ "$APP_DEPLOYED" -eq 1 ]]; then
       rm -rf "$APP_DIR"
       warn "Source aplikasi baru dibersihkan saat rollback."
+    fi
+    if [[ "$PHP_INI_TOUCHED" -eq 1 && -f "$BACKUP_PATH/php-fpm.ini" && -n "$PHP_INI_FILE" ]]; then
+      cp -a "$BACKUP_PATH/php-fpm.ini" "$PHP_INI_FILE"
+      systemctl reload "$PHP_INI_SERVICE" >/dev/null 2>&1 || warn "PHP-FPM rollback perlu diperiksa manual."
     fi
     if [[ "$CRON_TOUCHED" -eq 1 ]]; then
       if [[ "$CRON_EXISTED" -eq 1 && -f "$BACKUP_PATH/cron.zy4-nextptero" ]]; then
@@ -118,8 +125,15 @@ command -v mysql >/dev/null 2>&1 || die "MySQL/MariaDB client tidak ditemukan."
 command -v composer >/dev/null 2>&1 || die "Composer tidak ditemukan."
 composer --version | grep -Eq "Composer version 2\\." || die "Composer 2.x diperlukan."
 PHP_BIN="$(command -v php)"
-FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print -quit 2>/dev/null || true)"
+FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print 2>/dev/null | sort -V | tail -n1)"
 [[ -n "$FPM_SOCKET" ]] || die "PHP-FPM socket tidak ditemukan di /run/php."
+FPM_VERSION="$(basename "$FPM_SOCKET" | sed -E 's/^php([0-9]+\.[0-9]+)-fpm\.sock$/\1/')"
+[[ "$FPM_VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Versi PHP-FPM tidak dapat dideteksi dari socket $FPM_SOCKET."
+php -r 'exit(version_compare($argv[1], "8.2.0", ">=") ? 0 : 1);' "$FPM_VERSION" || die "PHP-FPM harus versi 8.2 atau lebih baru."
+PHP_INI_FILE="/etc/php/$FPM_VERSION/fpm/php.ini"
+PHP_INI_SERVICE="php$FPM_VERSION-fpm"
+[[ -f "$PHP_INI_FILE" ]] || die "Konfigurasi PHP-FPM tidak ditemukan: $PHP_INI_FILE"
+systemctl is-active --quiet "$PHP_INI_SERVICE" || die "Service $PHP_INI_SERVICE tidak aktif."
 
 PTERO_VERSION="$(php -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "";' 2>/dev/null || true)"
 PTERO_LARAVEL_VERSION="$(php -r '$j=json_decode(file_get_contents($argv[1]),true); foreach (($j["packages"] ?? []) as $p) { if (($p["name"] ?? "") === "laravel/framework") { echo ltrim($p["version"] ?? "", "v"); break; } }' "$PTERO_DIR/composer.lock" 2>/dev/null || true)"
@@ -202,6 +216,24 @@ chmod 700 "$BACKUP_DIR"
 BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_PATH"
 chmod 700 "$BACKUP_PATH"
+
+say "Mengatur batas upload PHP-FPM..."
+cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
+PHP_INI_TOUCHED=1
+set_php_ini() {
+  local key="$1" value="$2"
+  if grep -Eq "^[;[:space:]]*${key}[[:space:]]*=" "$PHP_INI_FILE"; then
+    sed -i -E "s#^[;[:space:]]*${key}[[:space:]]*=.*#${key} = ${value}#" "$PHP_INI_FILE"
+  else
+    printf '\n%s = %s\n' "$key" "$value" >> "$PHP_INI_FILE"
+  fi
+}
+set_php_ini upload_max_filesize 128M
+set_php_ini post_max_size 132M
+set_php_ini max_execution_time 180
+set_php_ini max_input_time 180
+set_php_ini memory_limit 256M
+systemctl reload "$PHP_INI_SERVICE"
 if [[ -d "$APP_DIR" ]]; then
   say "Backup aplikasi lama..."
   tar -czf "$BACKUP_PATH/application.tar.gz" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
@@ -314,7 +346,8 @@ server {
     root $APP_DIR/public;
     index index.php;
     charset utf-8;
-    client_max_body_size 10m;
+    client_max_body_size 132m;
+    client_body_timeout 180s;
 
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
@@ -332,6 +365,7 @@ server {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
         fastcgi_param DOCUMENT_ROOT \$realpath_root;
+        fastcgi_read_timeout 180s;
     }
 
     location ~ /\. { deny all; }
