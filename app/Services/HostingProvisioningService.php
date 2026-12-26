@@ -51,7 +51,7 @@ class HostingProvisioningService
                 throw ValidationException::withMessages(['product' => 'Admin belum mengizinkan Node untuk paket ini.']);
             }
 
-            $allocation = $this->selectAllocation($allowedNodeIds);
+            $allocation = $this->selectAllocation($allowedNodeIds, (int) $lockedProduct->ram_mb, (int) $lockedProduct->disk_mb);
             if (! $allocation) {
                 $eligible = PterodactylNode::query()
                     ->whereIn('pterodactyl_id', $allowedNodeIds)
@@ -149,7 +149,7 @@ class HostingProvisioningService
                     return null;
                 }
 
-                $allocation = $this->selectAllocation($allowedNodeIds);
+                $allocation = $this->selectAllocation($allowedNodeIds, (int) ($snapshot['ram_mb'] ?? 0), (int) ($snapshot['disk_mb'] ?? 0));
             }
 
             if (! $allocation) {
@@ -306,7 +306,7 @@ class HostingProvisioningService
         }
     }
 
-    private function selectAllocation(array $allowedNodeIds): ?PterodactylAllocation
+    private function selectAllocation(array $allowedNodeIds, int $requiredMemoryMb = 0, int $requiredDiskMb = 0): ?PterodactylAllocation
     {
         $nodes = PterodactylNode::query()
             ->whereIn('pterodactyl_id', $allowedNodeIds)
@@ -356,13 +356,21 @@ class HostingProvisioningService
         });
 
         foreach ($orderedNodes as $node) {
+            $usedMemory = (int) ($loads[$node->pterodactyl_id]['memory'] ?? 0);
+            $usedDisk = (int) ($loads[$node->pterodactyl_id]['disk'] ?? 0);
+
+            if (($node->memory_mb > 0 && $usedMemory + $requiredMemoryMb > $node->memory_mb)
+                || ($node->disk_mb > 0 && $usedDisk + $requiredDiskMb > $node->disk_mb)) {
+                continue;
+            }
+
             $allocation = PterodactylAllocation::query()
                 ->where('node_pterodactyl_id', $node->pterodactyl_id)
                 ->where('is_available', true)
                 ->where('is_assigned', false)
                 ->whereNotIn('pterodactyl_id', HostingOrder::query()
                     ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
+                    ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
                     ->select('allocation_id'))
                 ->orderBy('port')
                 ->lockForUpdate()
