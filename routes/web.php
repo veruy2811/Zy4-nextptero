@@ -1,11 +1,13 @@
 <?php
 
-use App\Http\Controllers\Admin\ProductController as AdminProductController;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\EmailVerificationController;
-use App\Http\Controllers\PasswordController;
-use App\Http\Controllers\ProductController;
-use Illuminate\Support\Facades\Route;
+use App\\Http\\Controllers\\Admin\\ProductController as AdminProductController;
+use App\\Http\\Controllers\\Admin\\TopUpController as AdminTopUpController;
+use App\\Http\\Controllers\\AuthController;
+use App\\Http\\Controllers\\EmailVerificationController;
+use App\\Http\\Controllers\\PasswordController;
+use App\\Http\\Controllers\\ProductController;
+use App\\Http\\Controllers\\TopUpController;
+use Illuminate\\Support\\Facades\\Route;
 
 Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
     Route::get('/', fn () => view('landing'))->name('landing');
@@ -38,6 +40,13 @@ Route::domain((string) config('zy4.panel_domain'))->group(function (): void {
             Route::get('/', fn () => redirect()->route('panel.dashboard'))->name('panel.home');
             Route::get('/dashboard', fn () => view('panel'))->name('panel.dashboard');
 
+            Route::get('/wallet/topups', [TopUpController::class, 'index'])->name('topups.index');
+            Route::get('/wallet/topups/create', [TopUpController::class, 'create'])->name('topups.create');
+            Route::post('/wallet/topups', [TopUpController::class, 'store'])->middleware('throttle:5,10')->name('topups.store');
+            Route::get('/wallet/topups/{topup}', [TopUpController::class, 'show'])->name('topups.show');
+            Route::get('/wallet/topups/{topup}/proof', [TopUpController::class, 'proof'])->name('topups.proof');
+            Route::get('/wallet/qris', [TopUpController::class, 'qris'])->name('topups.qris');
+
             Route::prefix('/admin')->name('admin.')->middleware('admin')->group(function (): void {
                 Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
                 Route::get('/products/create', [AdminProductController::class, 'create'])->name('products.create');
@@ -45,6 +54,14 @@ Route::domain((string) config('zy4.panel_domain'))->group(function (): void {
                 Route::get('/products/{product}/edit', [AdminProductController::class, 'edit'])->name('products.edit');
                 Route::put('/products/{product}', [AdminProductController::class, 'update'])->name('products.update');
                 Route::delete('/products/{product}', [AdminProductController::class, 'destroy'])->name('products.destroy');
+
+                Route::get('/topups', [AdminTopUpController::class, 'index'])->name('topups.index');
+                Route::get('/topups/settings', [AdminTopUpController::class, 'settings'])->name('topups.settings');
+                Route::put('/topups/settings', [AdminTopUpController::class, 'updateSettings'])->name('topups.settings.update');
+                Route::get('/topups/{topup}', [AdminTopUpController::class, 'show'])->name('topups.show');
+                Route::get('/topups/{topup}/proof', [AdminTopUpController::class, 'proof'])->name('topups.proof');
+                Route::post('/topups/{topup}/approve', [AdminTopUpController::class, 'approve'])->name('topups.approve');
+                Route::post('/topups/{topup}/reject', [AdminTopUpController::class, 'reject'])->name('topups.reject');
             });
         });
     });

@@ -1,11 +1,12 @@
 <?php
 
-namespace App\Services;
+namespace App\\Services;
 
-use App\Models\TopUpRequest;
-use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use App\\Models\\AdminAuditLog;
+use App\\Models\\TopUpRequest;
+use App\\Models\\User;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Validation\\ValidationException;
 
 class TopUpReviewService
 {
@@ -36,6 +37,12 @@ class TopUpReviewService
                 'transaction_reference' => 'TOPUP-'.$locked->id,
             ])->save();
 
+            AdminAuditLog::record('topup.approved', $locked, [
+                'amount' => (int) $locked->amount,
+                'customer_id' => $locked->user_id,
+                'transaction_reference' => $locked->transaction_reference,
+            ]);
+
             return $locked->refresh();
         }, 3);
     }
@@ -59,6 +66,12 @@ class TopUpReviewService
                 'reviewed_by' => $admin->id,
                 'reviewed_at' => now(),
             ])->save();
+
+            AdminAuditLog::record('topup.rejected', $locked, [
+                'amount' => (int) $locked->amount,
+                'customer_id' => $locked->user_id,
+                'reason' => $reason,
+            ]);
 
             return $locked->refresh();
         }, 3);
