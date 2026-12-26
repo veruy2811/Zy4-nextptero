@@ -92,6 +92,33 @@ jobs:
       - name: Run PHP 8.2 test suite
         run: php artisan test
 
+  php83-compat:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, curl, pdo_mysql, sqlite3
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Check PHP 8.3 platform requirements
+        run: composer check-platform-reqs
+
+      - name: Audit locked dependencies
+        run: composer audit
+
+      - name: Run PHP 8.3 test suite
+        run: php artisan test
+
   mysql-compat:
     needs: validate
     runs-on: ubuntu-latest
@@ -112,10 +139,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up PHP 8.5
+      - name: Set up PHP 8.3 for MySQL 8.4
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
+          php-version: '8.3'
           extensions: mbstring, xml, curl, pdo_mysql, sqlite3
           tools: composer:v2
           coverage: none
@@ -134,7 +161,7 @@ jobs:
         run: php artisan test
 
   persist-lock:
-    needs: [validate, php82-compat, mysql-compat]
+    needs: [validate, php82-compat, php83-compat, mysql-compat]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
