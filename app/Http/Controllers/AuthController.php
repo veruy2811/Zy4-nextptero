@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\Setting;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,11 +21,13 @@ class AuthController extends Controller
 
     public function showRegister(): View
     {
+        abort_unless(Setting::value('registration_enabled', '1') === '1', 404);
         return view('auth.register');
     }
 
     public function register(Request $request): RedirectResponse
     {
+        abort_unless(Setting::value('registration_enabled', '1') === '1', 404);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email:rfc', 'max:190', 'unique:users,email'],
