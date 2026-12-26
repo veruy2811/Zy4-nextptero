@@ -101,7 +101,7 @@ class HostingRenewalTest extends TestCase
         [$user, $order] = $this->fixture('suspended');
         $oldExpiry = $order->expires_at->copy();
         Http::fake([
-            'panel.example.test/api/application/servers/800/unsuspend' => Http::response(['errors' => [['detail' => 'API unavailable']]], 503),
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::response(['errors' => [['detail' => 'Invalid unsuspend request']]], 422),
         ]);
 
         try {
@@ -127,6 +127,129 @@ class HostingRenewalTest extends TestCase
 
         $this->assertSame(15000, $renewal->amount);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
+
+    public function test_ambiguous_unsuspend_keeps_debit_until_scheduled_recovery_confirms_result(): void
+    {
+        [$user, $order] = $this->fixture('suspended');
+        $oldExpiry = $order->expires_at->copy();
+        Http::fake([
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::sequence()
+                ->push(['errors' => [['detail' => 'Upstream timeout after processing']]], 503)
+                ->push([], 204),
+        ]);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('Expected ambiguous unsuspend result to require reconciliation.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('Saldo tetap ditahan', $exception->errors()['renewal'][0]);
+        }
+
+        $renewal = HostingOrderRenewal::query()->firstOrFail();
+        $this->assertSame('processing', $renewal->status);
+        $this->assertSame('suspended', $order->fresh()->status);
+        $this->assertTrue($order->fresh()->expires_at->greaterThan($oldExpiry));
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+
+        $recovered = app(HostingRenewalService::class)->recoverPending();
+
+        $this->assertSame(1, $recovered);
+        $this->assertSame('paid', $renewal->fresh()->status);
+        $this->assertSame('active', $order->fresh()->status);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
+
+    public function test_recovery_never_refunds_after_a_prior_ambiguous_unsuspend_result(): void
+    {
+        [$user, $order] = $this->fixture('suspended');
+        Http::fake([
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::sequence()
+                ->push(['errors' => [['detail' => 'Upstream timeout after processing']]], 503)
+                ->push(['errors' => [['detail' => 'Retry rejected']]], 422),
+        ]);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('Expected ambiguous unsuspend result to require reconciliation.');
+        } catch (ValidationException) {
+            // The debit remains reserved until the remote state can be verified.
+        }
+
+        $this->assertSame(0, app(HostingRenewalService::class)->recoverPending());
+        $renewal = HostingOrderRenewal::query()->firstOrFail();
+
+        $this->assertSame('processing', $renewal->status);
+        $this->assertSame('suspended', $order->fresh()->status);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
+
+    public function test_scheduled_renewal_recovery_command_is_registered(): void
+    {
+        $this->artisan('zy4:recover-renewals')
+            ->expectsOutput('0 renewal berhasil direkonsiliasi.')
+            ->assertExitCode(0);
+    }
+
+
+    public function test_customer_cannot_create_a_second_renewal_while_reconciliation_is_pending(): void
+    {
+        [$user, $order] = $this->fixture('suspended');
+        Http::fake([
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::response(['errors' => [['detail' => 'Upstream timeout']]], 503),
+        ]);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('Expected ambiguous unsuspend result to require reconciliation.');
+        } catch (ValidationException) {
+            // Expected: the initial renewal remains reserved.
+        }
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('A second renewal must not be created while the first is pending.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('masih diproses', $exception->errors()['renewal'][0]);
+        }
+
+        $this->assertDatabaseCount('hosting_order_renewals', 1);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
+
+    public function test_idempotency_key_cannot_be_reused_for_another_order_of_the_same_user(): void
+    {
+        [$user, $order] = $this->fixture();
+        $otherOrder = HostingOrder::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'product_id' => $order->product_id,
+            'server_name' => 'Second Server',
+            'amount' => 15000,
+            'billing_period' => 'monthly',
+            'status' => 'active',
+            'pterodactyl_server_id' => 801,
+            'server_identifier' => 'srv801',
+            'expires_at' => now()->addDays(2),
+        ]);
+        $key = (string) Str::uuid();
+
+        app(HostingRenewalService::class)->renew($user, $order, $key);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $otherOrder, $key);
+            $this->fail('An idempotency key must not be reused for another order.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('renewal', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('hosting_order_renewals', 1);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        $this->assertSame('active', $otherOrder->fresh()->status);
     }
 
 }
