@@ -193,6 +193,7 @@ class HostingProvisioningTest extends TestCase
         $this->assertNull($order->allocation_id);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
 
+        $product->update(['ram_mb' => 8192, 'allowed_node_ids' => [999], 'is_active' => false]);
         PterodactylAllocation::create([
             'pterodactyl_id' => 322,
             'node_pterodactyl_id' => 10,
@@ -202,11 +203,17 @@ class HostingProvisioningTest extends TestCase
             'is_available' => true,
         ]);
         $this->fakeSuccessfulPterodactylApi();
-        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+        $this->artisan('zy4:process-queued-orders')->assertExitCode(0);
+        $processed = $order->fresh();
 
         $this->assertSame('active', $processed?->status);
         $this->assertSame(322, $processed?->allocation_id);
         $this->assertSame(900, $processed?->pterodactyl_server_id);
+        Http::assertSent(function ($request) {
+            return $request->method() === 'POST'
+                && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/servers')
+                && data_get($request->data(), 'limits.memory') === 2048;
+        });
     }
 
     public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
