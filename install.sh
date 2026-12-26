@@ -187,16 +187,24 @@ curl -fsSI --max-time 15 "https://$PTERODACTYL_DOMAIN" >/dev/null || die "Panel 
 say "Ketiga DNS mengarah ke $SERVER_IPV4; vhost dan HTTPS Pterodactyl terdeteksi."
 
 say "Mengambil metadata GitHub Release..."
-release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
-release_tag="$(printf '%s' "$release_json" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
-[[ -n "$release_tag" ]] || die "GitHub belum memiliki release stabil. Installer tidak akan memasang branch main yang belum dirilis."
-RELEASE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
-say "Release terpilih: $release_tag"
-curl -fL --retry 3 "$RELEASE_URL" -o "$WORK_DIR/source.tar.gz" || die "Gagal mengunduh source release."
+if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+  release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
+  release_tag="$(printf '%s' "$release_json" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
+  [[ -n "$release_tag" ]] || die "GitHub belum memiliki release stabil. Installer tidak akan memasang branch main yang belum dirilis."
+  SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
+  say "Release terpilih: $release_tag"
+else
+  say "MODE STAGING: mengambil source branch main; release gate produksi tetap tertutup."
+  read -r -p "Ketik DEPLOY-STAGING untuk menyetujui deployment staging: " staging_confirmation
+  [[ "$staging_confirmation" == "DEPLOY-STAGING" ]] || die "Konfirmasi staging tidak cocok. Tidak ada perubahan dilakukan."
+fi
+curl -fL --retry 3 "$SOURCE_ARCHIVE_URL" -o "$WORK_DIR/source.tar.gz" || die "Gagal mengunduh source."
 mkdir -p "$WORK_DIR/source"
 tar -xzf "$WORK_DIR/source.tar.gz" -C "$WORK_DIR/source" --strip-components=1
 [[ -f "$WORK_DIR/source/composer.json" && -f "$WORK_DIR/source/artisan" ]] || die "Arsip release tidak memiliki source Laravel yang valid."
-[[ -f "$WORK_DIR/source/.zy4-release-ready" ]] || die "Release ini belum ditandai siap instalasi produksi (.zy4-release-ready tidak ditemukan)."
+if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+  [[ -f "$WORK_DIR/source/.zy4-release-ready" ]] || die "Release ini belum ditandai siap instalasi produksi (.zy4-release-ready tidak ditemukan)."
+fi
 grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$WORK_DIR/source/composer.json" || die "Arsip bukan paket ZY4 NextPtero."
 
 say "Memeriksa dependency release..."
@@ -336,7 +344,7 @@ set_env() {
   ' "$file" "$key" "$value" || die "Gagal menyimpan konfigurasi $key."
 }
 set_env APP_NAME "ZY4 Hosting"
-set_env APP_ENV production
+set_env APP_ENV "$APP_ENV_VALUE"
 set_env APP_DEBUG false
 set_env APP_URL "https://$ACCOUNT_DOMAIN"
 set_env LANDING_DOMAIN "$LANDING_DOMAIN"
