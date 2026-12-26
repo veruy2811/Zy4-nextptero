@@ -29,6 +29,8 @@ class FileManagerController extends Controller
             $decoded = $next;
         }
 
+        abort_if(rawurldecode($decoded) !== $decoded, 422, 'Path terlalu banyak dienkode.');
+
         abort_if(
             str_contains($decoded, "\0")
                 || preg_match('/[\x00-\x1F\x7F]/', $decoded)
