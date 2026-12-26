@@ -30,6 +30,7 @@ class PterodactylController extends Controller
             'nodes' => PterodactylNode::query()->where('is_available', true)->orderByDesc('priority')->orderBy('name')->get(),
             'nodeCount' => PterodactylNode::query()->where('is_available', true)->count(),
             'lastNodeSync' => Setting::value('pterodactyl_nodes_last_sync'),
+            'lastCapacitySync' => Setting::value('pterodactyl_capacity_last_sync'),
             'allocationCount' => \App\Models\PterodactylAllocation::query()->where('is_available', true)->where('is_assigned', false)->count(),
             'lastAllocationSync' => Setting::value('pterodactyl_allocations_last_sync'),
         ]);
