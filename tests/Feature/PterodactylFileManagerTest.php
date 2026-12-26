@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\HostingOrder;
 use App\Models\Product;
+use App\Models\PterodactylNode;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,6 +59,7 @@ class PterodactylFileManagerTest extends TestCase
         ]);
 
         Setting::put('pterodactyl_url', 'https://panel.example.test');
+        PterodactylNode::create(['pterodactyl_id' => 91, 'name' => 'Test Node', 'fqdn' => 'node.example.test', 'memory_mb' => 65536, 'disk_mb' => 100000, 'is_available' => true]);
 
         return [$user, $order];
     }
