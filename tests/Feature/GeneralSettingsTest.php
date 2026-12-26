@@ -56,7 +56,7 @@ class GeneralSettingsTest extends TestCase
         Setting::put('store_name', 'ZY4 Cloud');
         Setting::put('store_tagline', 'Hosting built for builders.');
 
-        $this->get('http://zy4next.test/')
+        $this->get('http://zy4.test/')
             ->assertOk()
             ->assertSee('ZY4 Cloud')
             ->assertSee('Hosting built for builders.');
