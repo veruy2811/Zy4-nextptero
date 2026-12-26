@@ -284,23 +284,27 @@ BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_PATH"
 chmod 700 "$BACKUP_PATH"
 
-say "Mengatur batas upload PHP-FPM..."
-cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
-PHP_INI_TOUCHED=1
-set_php_ini() {
-  local key="$1" value="$2"
-  if grep -Eq "^[;[:space:]]*${key}[[:space:]]*=" "$PHP_INI_FILE"; then
-    sed -i -E "s#^[;[:space:]]*${key}[[:space:]]*=.*#${key} = ${value}#" "$PHP_INI_FILE"
-  else
-    printf '\n%s = %s\n' "$key" "$value" >> "$PHP_INI_FILE"
-  fi
-}
-set_php_ini upload_max_filesize 128M
-set_php_ini post_max_size 132M
-set_php_ini max_execution_time 180
-set_php_ini max_input_time 180
-set_php_ini memory_limit 256M
-systemctl reload "$PHP_INI_SERVICE"
+say "Mengatur batas upload PHP..."
+if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+  cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
+  PHP_INI_TOUCHED=1
+  set_php_ini() {
+    local key="$1" value="$2"
+    if grep -Eq "^[;[:space:]]*${key}[[:space:]]*=" "$PHP_INI_FILE"; then
+      sed -i -E "s#^[;[:space:]]*${key}[[:space:]]*=.*#${key} = ${value}#" "$PHP_INI_FILE"
+    else
+      printf '\n%s = %s\n' "$key" "$value" >> "$PHP_INI_FILE"
+    fi
+  }
+  set_php_ini upload_max_filesize 128M
+  set_php_ini post_max_size 132M
+  set_php_ini max_execution_time 180
+  set_php_ini max_input_time 180
+  set_php_ini memory_limit 256M
+  systemctl reload "$PHP_INI_SERVICE"
+else
+  say "Mode staging: batas PHP diatur khusus aplikasi melalui public/.user.ini; konfigurasi global Pterodactyl tidak disentuh."
+fi
 if [[ -d "$APP_DIR" ]]; then
   say "Backup aplikasi lama..."
   tar -czf "$BACKUP_PATH/application.tar.gz" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
@@ -408,6 +412,15 @@ if [[ -z "$APP_KEY" ]]; then
 fi
 
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  cat > "$STAGE_DIR/public/.user.ini" <<'EOF'
+upload_max_filesize=128M
+post_max_size=132M
+max_execution_time=180
+max_input_time=180
+memory_limit=256M
+EOF
+fi
 "$PHP_BIN" "$(command -v composer)" install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
 "$PHP_BIN" "$(command -v composer)" check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
 "$PHP_BIN" "$(command -v composer)" audit --working-dir="$STAGE_DIR"
