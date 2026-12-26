@@ -144,7 +144,7 @@ class PterodactylClientControlTest extends TestCase
             'REMOTE_INTERNAL_SECRET',
             session()->get('errors')->first('client_api_key')
         );
-        $this->assertNull(User::query()->findOrFail($user->id)->pterodactyl_client_api_key);
+        $this->assertSame('ptlc_'.str_repeat('a', 40), User::query()->findOrFail($user->id)->pterodactyl_client_api_key);
     }
 
 
