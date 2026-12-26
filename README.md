@@ -93,6 +93,8 @@ The installer currently includes:
 
 A successful GitHub Actions run does **not** prove that the installer works on a real server. Before opening the release gate, staging QA must verify DNS, Nginx, HTTPS, MySQL, PHP-FPM, admin bootstrap, Pterodactyl API calls, actual server creation, Client API console, file upload/download, backups, databases, renewal, expiry, backup restore, and rollback.
 
+Installer juga meminta konfigurasi SMTP untuk email verifikasi dan reset password. Gunakan kredensial SMTP yang valid; password SMTP lama dipertahankan saat update jika kolom password dibiarkan kosong.
+
 ## Local development preview
 
 \`\`\`bash
