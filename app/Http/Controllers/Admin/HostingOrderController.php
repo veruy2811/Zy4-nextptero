@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HostingOrder;
+use App\Models\PterodactylAllocation;
+use Illuminate\Support\Facades\DB;
 use App\Models\AdminAuditLog;
 use App\Services\PterodactylApi;
 use Illuminate\Http\RedirectResponse;
