@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class DomainRoutingTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_landing_domain_returns_custom_landing_page(): void
     {
         $this->get('http://zy4.test/')
