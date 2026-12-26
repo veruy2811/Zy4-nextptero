@@ -148,6 +148,9 @@ if [[ -z "$PTERO_VERSION" ]]; then PTERO_VERSION="1.x (Laravel $PTERO_LARAVEL_VE
 say "Pterodactyl terdeteksi: $PTERO_VERSION; framework Laravel $PTERO_LARAVEL_VERSION."
 say "Installer tidak akan mengubah file inti Pterodactyl."
 
+if [[ -L "$APP_DIR" ]]; then
+  die "$APP_DIR adalah symbolic link; installer menolak target direktori yang tidak eksplisit."
+fi
 if [[ -e "$APP_DIR" ]]; then
   [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" && -f "$APP_DIR/.env" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 lengkap (.env/artisan wajib ada)."
   warn "Direktori aplikasi sudah ada. Mode update akan membuat backup sebelum mengganti source."
@@ -168,6 +171,20 @@ for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN" "$PTERODACTYL_DOMAIN"; do
   valid_domain "$domain" || die "Format domain tidak valid: $domain"
 done
 [[ "$LANDING_DOMAIN" != "$ACCOUNT_DOMAIN" && "$LANDING_DOMAIN" != "$PTERODACTYL_DOMAIN" && "$ACCOUNT_DOMAIN" != "$PTERODACTYL_DOMAIN" ]] || die "Ketiga domain harus berbeda."
+
+# Never claim a hostname already served by an unrelated Nginx virtual host.
+for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN"; do
+  for conf in "$NGINX_AVAILABLE"/*.conf "$NGINX_ENABLED"/*; do
+    [[ -f "$conf" ]] || continue
+    conf_real="$(readlink -f "$conf" 2>/dev/null || printf '%s' "$conf")"
+    case "$conf_real" in
+      "$NGINX_AVAILABLE/zy4-nextptero-landing.conf"|"$NGINX_AVAILABLE/zy4-nextptero-account.conf") continue ;;
+    esac
+    if grep -Eq "server_name[^;]*([[:space:]]|^)$domain([[:space:]]|;)" "$conf"; then
+      die "Domain $domain sudah dipakai konfigurasi Nginx lain ($conf). Installer tidak akan menimpa vhost tersebut."
+    fi
+  done
+done
 
 say "Memeriksa DNS domain..."
 SERVER_IPV4="$(curl -4fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
