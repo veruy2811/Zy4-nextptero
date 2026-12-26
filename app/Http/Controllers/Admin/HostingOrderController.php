@@ -141,6 +141,7 @@ class HostingOrderController extends Controller
                 ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
                 ->select('allocation_id'))
             ->select('pterodactyl_allocations.*', 'pterodactyl_nodes.name as node_name')
+            ->orderByDesc('pterodactyl_nodes.priority')
             ->orderBy('pterodactyl_nodes.name')
             ->orderBy('pterodactyl_allocations.port')
             ->get();

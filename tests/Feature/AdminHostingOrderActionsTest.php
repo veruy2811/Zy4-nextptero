@@ -192,4 +192,78 @@ class AdminHostingOrderActionsTest extends TestCase
             'type' => \App\Notifications\AccountActivityNotification::class,
         ]);
     }
+
+    public function test_admin_allocation_choices_are_sorted_by_node_priority(): void
+    {
+        $admin = User::create(['name' => 'Admin', 'email' => 'priority-admin@example.test', 'password' => 'password']);
+        $admin->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
+        $customer = User::create(['name' => 'Customer', 'email' => 'priority-customer@example.test', 'password' => 'password']);
+        $customer->forceFill(['email_verified_at' => now()])->save();
+        $product = Product::create([
+            'name' => 'Priority Package',
+            'slug' => 'priority-package',
+            'price' => 10000,
+            'billing_period' => 'monthly',
+            'ram_mb' => 1024,
+            'disk_mb' => 1024,
+            'cpu_percent' => 100,
+            'io_weight' => 500,
+            'backup_limit' => 0,
+            'database_limit' => 0,
+            'allocation_limit' => 1,
+            'allowed_node_ids' => [10, 20],
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Low Priority Node',
+            'fqdn' => 'low.example.test',
+            'priority' => 100,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylNode::create([
+            'pterodactyl_id' => 20,
+            'name' => 'High Priority Node',
+            'fqdn' => 'high.example.test',
+            'priority' => 900,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 320,
+            'node_pterodactyl_id' => 10,
+            'ip' => '192.0.2.10',
+            'port' => 25565,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 420,
+            'node_pterodactyl_id' => 20,
+            'ip' => '192.0.2.20',
+            'port' => 25566,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $order = HostingOrder::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $customer->id,
+            'product_id' => $product->id,
+            'server_name' => 'Priority Selection Server',
+            'amount' => 10000,
+            'billing_period' => 'monthly',
+            'status' => 'queued',
+        ]);
+
+        $this->actingAs($admin)
+            ->get('http://account.zy4.test/admin/orders/'.$order->id)
+            ->assertOk()
+            ->assertSeeInOrder([
+                'High Priority Node — 192.0.2.20:25566',
+                'Low Priority Node — 192.0.2.10:25565',
+            ]);
+    }
+
 }

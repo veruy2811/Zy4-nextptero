@@ -54,9 +54,9 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 - Product management and Egg/Node configuration.
 - QRIS settings and top-up review.
 - Customer search/detail and wallet adjustment with ledger and audit.
-- Hosting order list/detail, queued-order Allocation override, and suspend/unsuspend.
+- Hosting order list/detail, manual Node/Allocation assignment to queued orders within each product's allowlist, and suspend/unsuspend.
 - Admin dashboard counters for customers, queued orders, active servers, and pending QRIS reviews.
-- Per-Node allocation priority controls.
+- Per-Node priority controls that sort manual Allocation choices for administrators.
 - Admin audit records for sensitive operations.
 - Initial admin bootstrap command used by the installer; an existing admin is not duplicated.
 
@@ -146,10 +146,10 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 - Pengaturan profil pelanggan: ubah nama/email, verifikasi ulang email, dan ubah password dengan verifikasi password saat ini.
 - Admin mengatur nama/harga produk, periode tagihan, resource, Egg, Docker image, startup/environment, stok, backup, database, dan batas fitur.
 - Sinkronisasi Egg beserta variabel, Node, Allocation, dan reservasi resource server eksternal. Application API key harus memiliki izin baca untuk endpoint Servers.
-- Admin memilih Node yang boleh dipakai tiap produk; Allocation dipilih otomatis dari Node yang diizinkan.
-- Penempatan server memperhitungkan sisa RAM dan disk, termasuk reservasi server yang dibuat langsung dari panel Pterodactyl. Pemakaian server eksternal disinkronkan otomatis setiap lima menit dan saat admin menyinkronkan Node; batas produk bernilai 0 (unlimited di Pterodactyl) memesan seluruh kapasitas Node, dan Node tanpa kapasitas RAM/Disk positif tidak dipilih.
-- Pesanan masuk antrean otomatis jika Allocation atau kapasitas belum tersedia; worker mencoba kembali setiap menit.
-- Admin dapat menetapkan Allocation manual untuk pesanan antrean, termasuk override allowlist dengan audit log.
+- Admin menentukan allowlist Node untuk tiap produk. Setelah checkout, admin menetapkan Node dan Allocation secara manual dari daftar yang diizinkan.
+- Sebelum provisioning, sistem memvalidasi sisa RAM dan disk pada Node yang dipilih admin, termasuk reservasi server yang dibuat langsung dari panel Pterodactyl. Pemakaian server eksternal disinkronkan otomatis setiap lima menit dan saat admin menyinkronkan Node; batas produk bernilai 0 (unlimited di Pterodactyl) memesan seluruh kapasitas Node, dan Node tanpa kapasitas RAM/Disk positif atau snapshot penggunaan yang masih berlaku akan ditolak.
+- Pesanan masuk antrean setelah checkout. Worker hanya memprosesnya setelah admin menetapkan Allocation; jika kapasitas belum memenuhi syarat, worker mencoba kembali setiap menit tanpa memilih Node/Allocation sendiri.
+- Admin dapat menetapkan Allocation manual untuk pesanan antrean hanya dari Node yang diizinkan produk; penetapan dicatat dalam audit log.
 - Checkout wallet, order, provisioning otomatis, refund jika gagal, dan recovery jika proses provisioning terhenti.
 - Top-up QRIS manual dengan bukti pembayaran, persetujuan/penolakan admin, alasan penolakan, ledger, dan audit.
 - Server pelanggan: start/stop/restart, statistik CPU/RAM/disk, console WebSocket, file manager upload/download/edit, backup, dan database.
