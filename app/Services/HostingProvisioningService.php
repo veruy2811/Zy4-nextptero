@@ -61,7 +61,7 @@ class HostingProvisioningService
                 ->where('is_assigned', false)
                 ->whereNotIn('pterodactyl_id', HostingOrder::query()
                     ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active'])
+                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
                     ->select('allocation_id'))
                 ->orderBy('node_pterodactyl_id')
                 ->orderBy('port')

@@ -84,7 +84,7 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'slug' => ['required', 'string', 'max:140', Rule::unique('products', 'slug')->ignore($product?->id)],
             'description' => ['nullable', 'string', 'max:5000'],
-            'price' => ['required', 'integer', 'min:0'],
+            'price' => ['required', 'integer', 'min:1'],
             'billing_period' => ['required', Rule::in(['hourly', 'daily', 'weekly', 'monthly', 'yearly', 'lifetime'])],
             'ram_mb' => ['required', 'integer', 'min:0', 'max:1048576'],
             'disk_mb' => ['required', 'integer', 'min:0', 'max:1048576'],
