@@ -68,6 +68,23 @@ class PterodactylApi
         return $this->getAllData('nodes/'.$nodeId.'/allocations');
     }
 
+    public function findServerByExternalId(string $externalId): ?array
+    {
+        $servers = $this->request()->get('servers', [
+            'filter[external_id]' => $externalId,
+            'per_page' => 1,
+        ])->throw()->json('data', []);
+
+        foreach ($servers as $server) {
+            $attributes = $server['attributes'] ?? [];
+            if (($attributes['external_id'] ?? null) === $externalId) {
+                return $attributes;
+            }
+        }
+
+        return null;
+    }
+
     public function findOrCreateUser(string $name, string $email): int
     {
         $existing = $this->request()->get('users', [

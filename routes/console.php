@@ -106,3 +106,102 @@ Artisan::command('zy4:admin:create {--ensure : Skip prompts when an admin alread
 
     $this->info('Administrator '.$email.' berhasil dibuat.');
 })->purpose('Membuat administrator pertama ZY4 NextPtero.');
+
+
+Artisan::command('zy4:recover-provisioning {--minutes=15 : Minimum age in minutes before recovery}', function (PterodactylApi $api, WalletService $wallet): void {
+    $minutes = max(10, (int) $this->option('minutes'));
+    $orders = HostingOrder::query()
+        ->where('status', 'provisioning')
+        ->where('created_at', '<=', now()->subMinutes($minutes))
+        ->get();
+
+    $recovered = 0;
+    $refunded = 0;
+
+    foreach ($orders as $order) {
+        try {
+            $server = $api->findServerByExternalId($order->uuid);
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->warn('Tidak dapat memeriksa order '.$order->uuid.'; dibiarkan untuk percobaan berikutnya.');
+            continue;
+        }
+
+        if ($server) {
+            $createdAt = isset($server['created_at']) ? \Illuminate\Support\Carbon::parse($server['created_at']) : now();
+            $expiresAt = match ($order->billing_period) {
+                'hourly' => $createdAt->copy()->addHour(),
+                'daily' => $createdAt->copy()->addDay(),
+                'weekly' => $createdAt->copy()->addWeek(),
+                'monthly' => $createdAt->copy()->addMonth(),
+                'yearly' => $createdAt->copy()->addYear(),
+                default => null,
+            };
+
+            $order->forceFill([
+                'pterodactyl_server_id' => (int) $server['id'],
+                'server_identifier' => $server['identifier'],
+                'status' => 'active',
+                'expires_at' => $expiresAt,
+                'provisioning_error' => null,
+            ])->save();
+
+            $order->user?->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Server berhasil dipulihkan',
+                'message' => 'Server '.$order->server_name.' ditemukan di Pterodactyl dan status pesanan sudah disinkronkan.',
+                'url' => route('orders.show', $order),
+                'order_id' => $order->id,
+                'status' => 'success',
+            ]));
+            AdminAuditLog::record('hosting_order.recovered', $order, [
+                'pterodactyl_server_id' => $server['id'],
+                'external_id' => $order->uuid,
+            ]);
+            $recovered++;
+            continue;
+        }
+
+        DB::transaction(function () use ($order, $wallet, &$refunded): void {
+            $locked = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'provisioning') {
+                return;
+            }
+
+            $wallet->credit(
+                $locked->user,
+                (int) $locked->amount,
+                'hosting-order-refund-'.$locked->uuid,
+                'Refund otomatis dari recovery provisioning yang terhenti',
+                'hosting_order',
+                $locked->id,
+            );
+
+            $locked->forceFill([
+                'status' => 'failed',
+                'allocation_id' => null,
+                'provisioning_error' => 'Provisioning tidak ditemukan di Pterodactyl setelah timeout recovery.',
+            ])->save();
+
+            $product = Product::withTrashed()->whereKey($locked->product_id)->lockForUpdate()->first();
+            if ($product && $product->stock !== null) {
+                $product->increment('stock');
+            }
+
+            $locked->user?->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Provisioning dibatalkan dan saldo dikembalikan',
+                'message' => 'Order '.$locked->server_name.' tidak ditemukan di Pterodactyl. Saldo telah dikembalikan.',
+                'url' => route('orders.show', $locked),
+                'order_id' => $locked->id,
+                'status' => 'danger',
+            ]));
+            AdminAuditLog::record('hosting_order.recovery_refunded', $locked, [
+                'external_id' => $locked->uuid,
+            ]);
+            $refunded++;
+        }, 3);
+    }
+
+    $this->info($recovered.' order dipulihkan; '.$refunded.' order direfund.');
+})->purpose('Recover order provisioning yang terhenti setelah timeout.');
+
+Schedule::command('zy4:recover-provisioning')->everyFiveMinutes()->withoutOverlapping();
