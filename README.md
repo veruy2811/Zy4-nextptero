@@ -1,8 +1,8 @@
 # ZY4 NextPtero
 
-> A white-label hosting storefront, billing platform, and server management interface powered by Pterodactyl in the backend.
+> White-label hosting storefront, billing platform, and custom customer/admin panel powered by an existing Pterodactyl installation.
 
-**Project status:** Initial setup / development in progress.  
+**Status:** Early application foundation — not production-ready yet.  
 **Repository:** https://github.com/veruy2811/Zy4-nextptero
 
 [English](#english) | [Bahasa Indonesia](#bahasa-indonesia)
@@ -11,148 +11,160 @@
 
 ## English
 
-### Overview
+### Architecture
 
-ZY4 NextPtero is planned as a complete, independently branded hosting platform. Customers will interact with the ZY4 interface only; Pterodactyl is an underlying server-management engine and must not appear as the customer-facing brand or interface.
+ZY4 NextPtero is a separate Laravel application. Pterodactyl remains the server-management engine and API provider; customers must use the ZY4 interface, not the stock Pterodactyl UI.
 
-### Planned features
+- Existing Pterodactyl installation is mandatory at `/var/www/pterodactyl`.
+- ZY4 application target directory: `/var/www/zy4-nextptero`.
+- PHP 8.2+ / Laravel 11.
+- MySQL database.
+- Nginx with two separate virtual hosts.
+- Let's Encrypt SSL certificates issued and renewed with Certbot.
 
-- Custom public landing page, registration, login, product catalog, and product details.
-- Fully custom customer dashboard and administrator dashboard.
-- Admin-managed product catalog: names, descriptions, prices, billing terms, resource limits, Egg mapping, Docker image, startup settings, locations, and allocations.
-- Wallet with an auditable transaction ledger.
-- Manual QRIS top-ups: customer enters an amount, sees the configured QRIS, uploads payment-proof image, and waits for administrator review.
-- Admin top-up queue with proof preview and explicit **Approve** / **Reject** actions. Rejection requires a reason.
-- Wallet balance is credited only after an authorized administrator approves a request. Approval must be idempotent and recorded in the audit trail.
-- Server provisioning through the Pterodactyl Application API.
-- Customer server controls and account/transaction history.
-- Nginx as the web server / reverse proxy and MySQL as the database.
+### Domain layout
 
-### Installation guide
+The installer will require both domains (neither is optional):
 
-**Important:** This repository is at its initial setup stage. The application source code, dependency manifest, database migrations, and production installer have not been published yet. Therefore, there is no working one-command installer at this time. Do not run an assumed command such as `bash install.sh` or `bash <(curl ...)` until an official installer is committed here.
+| Purpose | Example |
+|---|---|
+| Public landing page | `zy4next.com` |
+| Customer and admin panel | `panel.zy4next.com` |
 
-#### Planned production requirements
+Both DNS records must resolve to the server before installation. Both sites must use HTTPS. Certbot issuance is a required installation step; the installer must not report success if either certificate fails. HTTP should redirect to HTTPS.
 
-The final supported versions will be pinned in the release documentation. The deployment is expected to require:
+### Implemented foundation
 
-- A supported Linux server with SSH and sudo access.
-- Nginx.
-- MySQL.
-- The runtime and package manager selected by the project implementation.
-- A domain name with DNS pointing to the server.
-- An existing, reachable Pterodactyl installation and an appropriately scoped API credential.
+- Laravel application bootstrap and Composer manifest.
+- Separate host-based landing and panel routes.
+- Initial custom landing and panel placeholder pages.
+- Environment template and initial MySQL/runtime configuration.
+- Initial GitHub Actions workflow for Composer validation, PHP syntax checks, and tests.
 
-#### Source checkout (documentation / development preview only)
+### Planned application modules
+
+- Customer registration, authentication, profile, and dashboard.
+- Admin dashboard and role/permission controls.
+- Admin-configurable products, prices, billing terms, resources, Eggs, Docker images, startup variables, locations, and allocations.
+- Wallet ledger and manual QRIS top-up with mandatory proof upload.
+- Admin **Approve/Reject** workflow; rejection reason required; idempotent wallet credit and audit history.
+- Safe purchase/provisioning workflow through the Pterodactyl Application API, including duplicate-request protection and refunds on provisioning failure.
+- Customer server list and controls, billing, renewals, and notifications.
+
+### Installation status
+
+The production installer is **not ready yet**. Do not run `bash install.sh` or a one-line curl installer until a tested installer is published.
+
+The eventual installer must:
+1. Require root/sudo and detect a valid existing Pterodactyl v1.x installation at `/var/www/pterodactyl`.
+2. Stop safely if Pterodactyl is missing or invalid; never reinstall, overwrite, or modify its core files.
+3. Ask for the landing domain and panel domain separately.
+4. Validate domain syntax and DNS resolution to this server before requesting certificates.
+5. Configure two Nginx virtual hosts for the ZY4 application.
+6. Obtain HTTPS certificates for both domains using Certbot and verify renewal.
+7. Configure MySQL, application environment, permissions, and services.
+8. Back up existing ZY4 files/database before updates and provide safe failure handling.
+
+### Development preview
 
 ```bash
 git clone https://github.com/veruy2811/Zy4-nextptero.git
 cd Zy4-nextptero
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan serve
 ```
 
-At this initial stage, cloning the repository only downloads the project documentation. It does **not** install a working application.
+This is only a local development preview. It does not configure Nginx, production domains, Certbot, the production database, authentication, billing, or Pterodactyl API integration.
 
-#### Production installation (to be published)
+### Security
 
-A tested installer and a complete deployment guide will be added after the application stack and install process are implemented. The final guide will cover:
-
-1. Server preparation and supported operating system.
-2. MySQL database and least-privilege database user creation.
-3. Application environment configuration and secret generation.
-4. Dependency installation and database migrations.
-5. First administrator creation.
-6. Pterodactyl API connection and Egg/product mapping.
-7. Nginx site configuration and HTTPS certificate.
-8. File permissions, queue/worker services, backups, and upgrade procedure.
-9. Health checks and verification of the manual QRIS approval flow.
-
-### Security notes
-
-- Never commit API keys, database passwords, QRIS private/business data, application secrets, or customer payment evidence.
-- Store uploaded payment evidence outside the public web root and authorize every access.
-- Validate and limit uploaded image types and sizes.
-- Never credit a wallet from a browser callback or image upload alone; credit only after an authorized admin decision.
-- Record wallet changes in an immutable or append-only transaction ledger and prevent duplicate approval.
-- Use least-privilege API credentials and protect administrator accounts.
-
-### Development status
-
-This README records the initial project requirements. Features listed above are planned and should not be interpreted as already implemented. Follow repository commits and releases for verified implementation status.
+- Never commit secrets, API credentials, database passwords, QRIS business data, or payment evidence.
+- Payment evidence must be stored outside the public web root and served only after authorization.
+- Wallet credits must be performed server-side in a database transaction and protected against duplicate approval.
+- Use least-privilege Pterodactyl API credentials and protect admin accounts.
 
 ---
 
 ## Bahasa Indonesia
 
-### Ringkasan
+### Arsitektur
 
-ZY4 NextPtero direncanakan sebagai platform hosting mandiri dengan branding dan tampilan buatan sendiri. Pelanggan hanya akan melihat antarmuka ZY4. Pterodactyl tetap digunakan di belakang layar sebagai engine pengelola server, bukan sebagai tampilan atau merek yang dilihat pelanggan.
+ZY4 NextPtero adalah aplikasi Laravel terpisah. Pterodactyl tetap menjadi engine pengelola server dan penyedia API. Pelanggan hanya menggunakan antarmuka ZY4, bukan tampilan bawaan Pterodactyl.
 
-### Fitur yang direncanakan
+- Instalasi Pterodactyl yang sudah ada wajib tersedia di `/var/www/pterodactyl`.
+- Direktori aplikasi ZY4: `/var/www/zy4-nextptero`.
+- PHP 8.2+ / Laravel 11.
+- Database MySQL.
+- Nginx dengan dua virtual host terpisah.
+- SSL Let's Encrypt wajib menggunakan Certbot, termasuk pembaruan otomatis.
 
-- Landing page publik, registrasi, login, katalog produk, dan detail produk.
-- Dashboard pelanggan dan dashboard admin dengan desain custom sepenuhnya.
-- Admin dapat mengatur produk: nama, deskripsi, harga, durasi, batas resource, Egg, Docker image, startup, lokasi, dan allocation.
-- Wallet dengan riwayat transaksi yang dapat diaudit.
-- Top-up QRIS manual: pelanggan memasukkan nominal, melihat QRIS yang dikonfigurasi, mengunggah gambar bukti pembayaran, lalu menunggu pemeriksaan admin.
-- Antrean top-up di admin panel dengan pratinjau bukti pembayaran serta tombol **ACC** dan **Tolak**. Penolakan wajib disertai alasan.
-- Saldo hanya bertambah setelah permintaan disetujui admin yang berwenang. Proses ACC harus aman dari persetujuan ganda dan tercatat di riwayat audit.
-- Pembuatan server otomatis melalui Pterodactyl Application API.
-- Kontrol server pelanggan serta riwayat akun dan transaksi.
-- Nginx sebagai web server / reverse proxy dan MySQL sebagai database.
+### Pembagian domain
 
-### Panduan instalasi
+Installer wajib meminta dua domain secara terpisah:
 
-**Penting:** repository ini masih berada pada tahap persiapan awal. Source code aplikasi, manifest dependency, migrasi database, dan installer produksi belum dipublikasikan. Karena itu, saat ini belum tersedia perintah instalasi satu baris yang bisa dijalankan. Jangan menjalankan perintah asumsi seperti `bash install.sh` atau `bash <(curl ...)` sebelum installer resmi tersedia di repository ini.
+| Fungsi | Contoh |
+|---|---|
+| Landing page publik | `zy4next.com` |
+| Customer dan admin panel | `panel.zy4next.com` |
 
-#### Kebutuhan server yang direncanakan
+Kedua DNS harus mengarah ke IP server sebelum instalasi. Keduanya wajib menggunakan HTTPS. Jika penerbitan sertifikat salah satu domain gagal, installer tidak boleh menyatakan instalasi berhasil. HTTP harus diarahkan ke HTTPS.
 
-Versi final yang didukung akan dicantumkan pada dokumentasi rilis. Deployment nantinya diperkirakan membutuhkan:
+### Fondasi yang sudah dibuat
 
-- Server Linux yang didukung, dengan akses SSH dan sudo.
-- Nginx.
-- MySQL.
-- Runtime dan package manager sesuai implementasi aplikasi.
-- Domain yang DNS-nya mengarah ke server.
-- Instalasi Pterodactyl yang sudah berjalan dan dapat diakses, beserta API credential dengan hak akses yang sesuai.
+- Bootstrap aplikasi Laravel dan manifest Composer.
+- Routing landing dan panel berdasarkan hostname.
+- Halaman awal landing dan panel dengan tampilan custom.
+- Template environment serta konfigurasi awal MySQL/runtime.
+- Workflow awal GitHub Actions untuk validasi Composer, syntax PHP, dan pengujian.
 
-#### Mengunduh source code (hanya dokumentasi / pratinjau pengembangan)
+### Modul aplikasi yang direncanakan
+
+- Registrasi, login, profil, dan dashboard pelanggan.
+- Dashboard admin dan pengaturan role/permission.
+- Produk yang sepenuhnya dapat diatur admin: nama, harga, durasi, resource, Egg, Docker image, startup variable, lokasi, dan allocation.
+- Wallet dengan ledger transaksi dan top-up QRIS manual yang wajib menyertakan bukti pembayaran.
+- Alur **ACC/Tolak** oleh admin; alasan penolakan wajib; saldo hanya masuk sekali dan seluruh keputusan tercatat.
+- Pembelian dan provisioning aman melalui Pterodactyl Application API, termasuk pencegahan transaksi ganda dan refund jika provisioning gagal.
+- Daftar/kontrol server pelanggan, tagihan, perpanjangan, dan notifikasi.
+
+### Status installer
+
+Installer produksi **belum siap**. Jangan jalankan `bash install.sh` atau perintah curl satu baris sebelum installer yang sudah diuji diterbitkan.
+
+Installer final wajib:
+1. Memerlukan root/sudo dan mendeteksi instalasi Pterodactyl v1.x yang valid di `/var/www/pterodactyl`.
+2. Berhenti dengan aman jika Pterodactyl tidak ditemukan/tidak valid; tidak memasang ulang, menimpa, atau mengubah file inti Pterodactyl.
+3. Meminta domain landing dan domain panel secara terpisah.
+4. Memvalidasi format domain dan DNS menuju IP server sebelum meminta sertifikat.
+5. Membuat dua virtual host Nginx untuk aplikasi ZY4.
+6. Memasang dan memverifikasi sertifikat HTTPS kedua domain melalui Certbot serta pembaruannya.
+7. Mengatur MySQL, environment aplikasi, permission, dan service.
+8. Melakukan backup file/database ZY4 sebelum update dan menangani kegagalan dengan aman.
+
+### Pratinjau pengembangan
 
 ```bash
 git clone https://github.com/veruy2811/Zy4-nextptero.git
 cd Zy4-nextptero
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan serve
 ```
 
-Pada tahap awal ini, perintah tersebut hanya mengunduh dokumentasi proyek. Perintah tersebut **belum memasang aplikasi yang berfungsi**.
+Perintah ini hanya untuk pratinjau pengembangan lokal. Belum mengatur Nginx, domain produksi, Certbot, database produksi, autentikasi, billing, maupun integrasi API Pterodactyl.
 
-#### Instalasi produksi (akan diterbitkan)
+### Keamanan
 
-Installer yang sudah diuji dan panduan deployment lengkap akan ditambahkan setelah stack aplikasi dan proses instalasi selesai dibuat. Panduan final akan mencakup:
-
-1. Persiapan server dan sistem operasi yang didukung.
-2. Pembuatan database MySQL dan user database dengan hak akses minimum.
-3. Konfigurasi environment aplikasi dan pembuatan secret.
-4. Instalasi dependency dan migrasi database.
-5. Pembuatan akun administrator pertama.
-6. Koneksi API Pterodactyl serta pemetaan Egg ke produk.
-7. Konfigurasi virtual host Nginx dan sertifikat HTTPS.
-8. Hak akses file, layanan queue/worker, backup, dan prosedur update.
-9. Pemeriksaan kesehatan aplikasi dan pengujian alur ACC top-up QRIS manual.
-
-### Catatan keamanan
-
-- Jangan pernah mengunggah API key, password database, data QRIS privat/bisnis, secret aplikasi, atau bukti pembayaran pelanggan ke Git.
-- Simpan bukti pembayaran di luar direktori publik dan batasi aksesnya berdasarkan otorisasi.
-- Validasi jenis dan ukuran file gambar yang diunggah.
-- Jangan menambahkan saldo hanya karena callback browser atau gambar bukti diunggah; saldo hanya bertambah setelah keputusan admin yang sah.
-- Catat perubahan saldo dalam ledger transaksi yang tidak dapat diubah sembarangan dan cegah ACC ganda.
-- Gunakan API credential dengan hak akses minimum dan lindungi akun administrator.
-
-### Status pengembangan
-
-README ini mencatat kebutuhan awal proyek. Fitur-fitur di atas masih merupakan rencana dan **belum berarti sudah tersedia**. Pantau commit dan release repository untuk mengetahui fitur yang benar-benar sudah diimplementasikan.
+- Jangan commit secret, API credential, password database, data bisnis QRIS, atau bukti pembayaran.
+- Bukti pembayaran harus disimpan di luar web root publik dan hanya dapat diakses setelah otorisasi.
+- Penambahan saldo harus dilakukan di server dalam transaksi database dan dilindungi dari ACC ganda.
+- Gunakan API credential Pterodactyl dengan hak akses minimum dan lindungi akun admin.
 
 ---
 
 ## License
 
-License will be specified by the project owner before the first public release.
+License will be specified before the first public release.
