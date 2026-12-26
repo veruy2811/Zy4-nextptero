@@ -1,13 +1,13 @@
 <?php
 
-use App\\Http\\Controllers\\Admin\\ProductController as AdminProductController;
-use App\\Http\\Controllers\\Admin\\TopUpController as AdminTopUpController;
-use App\\Http\\Controllers\\AuthController;
-use App\\Http\\Controllers\\EmailVerificationController;
-use App\\Http\\Controllers\\PasswordController;
-use App\\Http\\Controllers\\ProductController;
-use App\\Http\\Controllers\\TopUpController;
-use Illuminate\\Support\\Facades\\Route;
+use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\TopUpController as AdminTopUpController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\EmailVerificationController;
+use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\TopUpController;
+use Illuminate\Support\Facades\Route;
 
 Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
     Route::get('/', fn () => view('landing'))->name('landing');
