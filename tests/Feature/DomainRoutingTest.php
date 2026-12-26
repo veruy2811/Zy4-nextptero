@@ -13,11 +13,18 @@ class DomainRoutingTest extends TestCase
             ->assertSee('Hosting yang siap mengikuti ambisi');
     }
 
-    public function test_panel_domain_returns_custom_panel_page(): void
+    public function test_account_domain_returns_custom_customer_panel_page(): void
     {
-        $this->followingRedirects()->get('http://panel.zy4.test/')
+        $this->followingRedirects()->get('http://account.zy4.test/')
             ->assertOk()
             ->assertSee('Masuk ke akun');
+    }
+
+    public function test_pterodactyl_domain_is_not_served_by_the_custom_application(): void
+    {
+        $this->get('http://panel.zy4.test/')
+            ->assertNotFound()
+            ->assertSee('Domain tidak dikenali');
     }
 
     public function test_unconfigured_domain_does_not_show_application_pages(): void

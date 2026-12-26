@@ -19,24 +19,25 @@ ZY4 NextPtero is a separate Laravel application. Pterodactyl remains the server-
 - ZY4 application target directory: `/var/www/zy4-nextptero`.
 - PHP 8.2+ / Laravel 12.
 - MySQL database.
-- Nginx with two separate virtual hosts.
+- Nginx with two ZY4 virtual hosts; the existing Pterodactyl virtual host remains untouched.
 - Let's Encrypt SSL certificates issued and renewed with Certbot.
 
 ### Domain layout
 
-The installer will require both domains (neither is optional):
+The installer requires three separate domains (none is optional):
 
 | Purpose | Example |
 |---|---|
 | Public landing page | `zy4next.com` |
-| Customer and admin panel | `panel.zy4next.com` |
+| Custom customer/admin dashboard | `account.zy4next.com` |
+| Original Pterodactyl panel | `panel.zy4next.com` |
 
-Both DNS records must resolve to the server before installation. Both sites must use HTTPS. Certbot issuance is a required installation step; the installer must not report success if either certificate fails. HTTP should redirect to HTTPS.
+All three DNS records must resolve to the server before installation. The landing and account domains are served by ZY4 and receive HTTPS through Certbot. The Pterodactyl domain must already point to the existing Pterodactyl Nginx vhost and respond over HTTPS; the installer verifies it but never edits its vhost or certificate. HTTP should redirect to HTTPS on the two ZY4 domains.
 
 ### Implemented foundation
 
 - Laravel application bootstrap and Composer manifest.
-- Separate host-based landing and panel routes.
+- Separate host-based landing and custom account routes; the Pterodactyl hostname is reserved for the existing Pterodactyl application.
 - Initial custom landing and panel placeholder pages.
 - Environment template and initial MySQL/runtime configuration.
 - Initial GitHub Actions workflow for Composer validation, PHP syntax checks, and tests.
@@ -65,12 +66,12 @@ The production installer is **not ready yet**, so this command must not be used 
 
 1. Require root/sudo and detect a valid existing Pterodactyl v1.x installation at `/var/www/pterodactyl`.
 2. Stop safely if Pterodactyl is missing or invalid; never reinstall, overwrite, or modify its core files.
-3. Ask for the landing domain and panel domain separately.
+3. Ask for landing, custom account, and existing Pterodactyl domains separately.
 4. Validate domain syntax and DNS resolution to this server before requesting certificates.
 5. Download source from GitHub without asking the user to clone the repository.
 6. Install into the fixed application directory `/var/www/zy4-nextptero`, regardless of where the command was launched.
-7. Configure two Nginx virtual hosts for the ZY4 application.
-8. Obtain and verify HTTPS certificates for both domains using Certbot; HTTP must redirect to HTTPS and renewal must be enabled.
+7. Configure only two Nginx virtual hosts for the ZY4 application (landing and account); verify but never modify the existing Pterodactyl vhost.
+8. Obtain and verify HTTPS certificates for the landing and account domains using Certbot; verify the existing Pterodactyl HTTPS endpoint without changing its configuration.
 9. Configure MySQL, application environment, permissions, and services.
 10. Back up existing ZY4 files/database before updates and provide safe failure handling.
 
@@ -111,19 +112,19 @@ ZY4 NextPtero adalah aplikasi Laravel terpisah. Pterodactyl tetap menjadi engine
 
 ### Pembagian domain
 
-Installer wajib meminta dua domain secara terpisah:
+Installer wajib meminta tiga domain secara terpisah:
 
 | Fungsi | Contoh |
 |---|---|
 | Landing page publik | `zy4next.com` |
 | Customer dan admin panel | `panel.zy4next.com` |
 
-Kedua DNS harus mengarah ke IP server sebelum instalasi. Keduanya wajib menggunakan HTTPS. Jika penerbitan sertifikat salah satu domain gagal, installer tidak boleh menyatakan instalasi berhasil. HTTP harus diarahkan ke HTTPS.
+Ketiga DNS harus mengarah ke IP server sebelum instalasi. Landing dan account menggunakan HTTPS dari Certbot. Domain panel Pterodactyl wajib sudah memiliki vhost dan HTTPS aktif; installer hanya memeriksa, tidak mengubah konfigurasi Pterodactyl. HTTP pada domain ZY4 diarahkan ke HTTPS.
 
 ### Fondasi yang sudah dibuat
 
 - Bootstrap aplikasi Laravel dan manifest Composer.
-- Routing landing dan panel berdasarkan hostname.
+- Routing landing dan dashboard custom berdasarkan hostname; hostname panel Pterodactyl tetap khusus aplikasi Pterodactyl yang sudah ada.
 - Halaman awal landing dan panel dengan tampilan custom.
 - Template environment serta konfigurasi awal MySQL/runtime.
 - Workflow awal GitHub Actions untuk validasi Composer, syntax PHP, dan pengujian.
@@ -145,10 +146,10 @@ Script remote `install.sh` sudah tersedia dan dirancang bisa dijalankan dari dir
 Installer sedang dibangun dengan ketentuan:
 1. Memerlukan root/sudo dan mendeteksi instalasi Pterodactyl v1.x yang valid di `/var/www/pterodactyl`.
 2. Berhenti dengan aman jika Pterodactyl tidak ditemukan/tidak valid; tidak memasang ulang, menimpa, atau mengubah file inti Pterodactyl.
-3. Meminta domain landing dan domain panel secara terpisah.
+3. Meminta domain landing, account custom, dan panel Pterodactyl secara terpisah.
 4. Memvalidasi format domain dan DNS menuju IP server sebelum meminta sertifikat.
-5. Membuat dua virtual host Nginx untuk aplikasi ZY4.
-6. Memasang dan memverifikasi sertifikat HTTPS kedua domain melalui Certbot serta pembaruannya.
+5. Membuat hanya dua virtual host Nginx untuk ZY4 (landing dan account); memverifikasi tetapi tidak mengubah vhost Pterodactyl.
+6. Memasang dan memverifikasi sertifikat HTTPS domain landing dan account melalui Certbot; memverifikasi HTTPS Pterodactyl yang sudah ada tanpa mengubahnya.
 7. Mengatur MySQL, environment aplikasi, permission, dan service.
 8. Melakukan backup file/database ZY4 sebelum update dan menangani kegagalan dengan aman.
 

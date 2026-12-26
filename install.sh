@@ -17,7 +17,8 @@ readonly WORK_DIR
 readonly LOG_FILE="/var/log/zy4-nextptero-install.log"
 
 LANDING_DOMAIN=""
-PANEL_DOMAIN=""
+ACCOUNT_DOMAIN=""
+PTERODACTYL_DOMAIN=""
 DB_NAME="zy4_nextptero"
 DB_USER="zy4_nextptero"
 DB_PASSWORD=""
@@ -49,7 +50,7 @@ cleanup(){
       warn "Source aplikasi lama dipulihkan."
     fi
     if [[ -n "$NGINX_BACKUP" && -d "$NGINX_BACKUP" ]]; then
-      for item in landing panel; do
+      for item in landing account; do
         if [[ -f "$NGINX_BACKUP/zy4-nextptero-$item.conf" ]]; then
           cp "$NGINX_BACKUP/zy4-nextptero-$item.conf" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
           ln -sfn "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_ENABLED/zy4-nextptero-$item.conf"
@@ -110,20 +111,32 @@ if [[ -e "$APP_DIR" ]]; then
 fi
 
 read -r -p "Domain landing page (contoh: zy4next.com): " LANDING_DOMAIN
-read -r -p "Domain customer/admin panel (contoh: panel.zy4next.com): " PANEL_DOMAIN
-valid_domain "$LANDING_DOMAIN" || die "Domain landing tidak valid."
-valid_domain "$PANEL_DOMAIN" || die "Domain panel tidak valid."
-[[ "$LANDING_DOMAIN" != "$PANEL_DOMAIN" ]] || die "Domain landing dan panel harus berbeda."
+read -r -p "Domain dashboard custom customer/admin (contoh: account.zy4next.com): " ACCOUNT_DOMAIN
+read -r -p "Domain panel Pterodactyl asli (contoh: panel.zy4next.com): " PTERODACTYL_DOMAIN
+for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN" "$PTERODACTYL_DOMAIN"; do
+  valid_domain "$domain" || die "Format domain tidak valid: $domain"
+done
+[[ "$LANDING_DOMAIN" != "$ACCOUNT_DOMAIN" && "$LANDING_DOMAIN" != "$PTERODACTYL_DOMAIN" && "$ACCOUNT_DOMAIN" != "$PTERODACTYL_DOMAIN" ]] || die "Ketiga domain harus berbeda."
 
 say "Memeriksa DNS domain..."
 SERVER_IPV4="$(curl -4fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
 [[ -n "$SERVER_IPV4" ]] || die "Tidak dapat mendeteksi IPv4 publik server. Periksa koneksi internet."
-for domain in "$LANDING_DOMAIN" "$PANEL_DOMAIN"; do
+for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN" "$PTERODACTYL_DOMAIN"; do
   resolved="$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u || true)"
   [[ -n "$resolved" ]] || die "DNS A untuk $domain belum ter-resolve."
   grep -Fxq "$SERVER_IPV4" <<<"$resolved" || die "$domain tidak mengarah ke IPv4 server ($SERVER_IPV4). Hasil: $resolved"
 done
-say "Kedua domain mengarah ke $SERVER_IPV4."
+PTERO_VHOST_FOUND=0
+for conf in "$NGINX_AVAILABLE"/*.conf "$NGINX_ENABLED"/*; do
+  [[ -f "$conf" ]] || continue
+  if grep -Eq "root[[:space:]]+$PTERO_DIR/public([;[:space:]]|$)" "$conf" && grep -Eq "server_name[^;]*[[:space:]]$PTERODACTYL_DOMAIN([[:space:]]|;)" "$conf"; then
+    PTERO_VHOST_FOUND=1
+    break
+  fi
+done
+[[ "$PTERO_VHOST_FOUND" -eq 1 ]] || die "Tidak ditemukan Nginx vhost Pterodactyl untuk $PTERODACTYL_DOMAIN dengan root $PTERO_DIR/public. Installer tidak akan membuat atau mengubah vhost Pterodactyl."
+curl -fsSI --max-time 15 "https://$PTERODACTYL_DOMAIN" >/dev/null || die "Panel Pterodactyl $PTERODACTYL_DOMAIN belum merespons HTTPS. Perbaiki vhost/SSL Pterodactyl terlebih dahulu."
+say "Ketiga DNS mengarah ke $SERVER_IPV4; vhost dan HTTPS Pterodactyl terdeteksi."
 
 say "Mengambil metadata GitHub Release..."
 release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
@@ -202,9 +215,10 @@ set_env() {
 set_env APP_NAME '"ZY4 Hosting"'
 set_env APP_ENV production
 set_env APP_DEBUG false
-set_env APP_URL "https://$LANDING_DOMAIN"
+set_env APP_URL "https://$ACCOUNT_DOMAIN"
 set_env LANDING_DOMAIN "$LANDING_DOMAIN"
-set_env PANEL_DOMAIN "$PANEL_DOMAIN"
+set_env ACCOUNT_DOMAIN "$ACCOUNT_DOMAIN"
+set_env PTERODACTYL_DOMAIN "$PTERODACTYL_DOMAIN"
 set_env APP_LOCALE id
 set_env APP_FALLBACK_LOCALE en
 set_env APP_MAINTENANCE_DRIVER file
@@ -245,12 +259,12 @@ find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 775 {} \;
 say "Membuat virtual host Nginx terpisah..."
 NGINX_BACKUP="$BACKUP_DIR/nginx-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$NGINX_BACKUP"
-for item in landing panel; do
+for item in landing account; do
   [[ ! -f "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" ]] || cp -a "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_BACKUP/"
 done
 NGINX_TOUCHED=1
-for item in landing panel; do
-  if [[ "$item" == landing ]]; then domain="$LANDING_DOMAIN"; else domain="$PANEL_DOMAIN"; fi
+for item in landing account; do
+  if [[ "$item" == landing ]]; then domain="$LANDING_DOMAIN"; else domain="$ACCOUNT_DOMAIN"; fi
   cat > "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" <<EOF
 server {
     listen 80;
@@ -285,7 +299,7 @@ EOF
   ln -sfn "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_ENABLED/zy4-nextptero-$item.conf"
 done
 
-for item in landing panel; do
+for item in landing account; do
   sed -i "s#unix:/run/php/php-fpm.sock#unix:$FPM_SOCKET#" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
 done
 
@@ -299,19 +313,21 @@ if ! command -v certbot >/dev/null 2>&1; then
 fi
 read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 [[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
-certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" -d "$PANEL_DOMAIN" || die "Penerbitan SSL gagal. Pastikan DNS, port 80/443, dan firewall benar."
+certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot renew --dry-run || die "Uji pembaruan SSL gagal."
 
 say "Pemeriksaan akhir..."
 nginx -t
 systemctl reload nginx
 curl -fsSI "https://$LANDING_DOMAIN" >/dev/null || die "Landing domain belum merespons HTTPS."
-curl -fsSI "https://$PANEL_DOMAIN" >/dev/null || die "Panel domain belum merespons HTTPS."
+curl -fsSI "https://$ACCOUNT_DOMAIN" >/dev/null || die "Dashboard account belum merespons HTTPS."
+curl -fsSI "https://$PTERODACTYL_DOMAIN" >/dev/null || die "Panel Pterodactyl belum merespons HTTPS."
 php "$APP_DIR/artisan" optimize:clear
 chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"
 
 say "Instalasi selesai. Landing: https://$LANDING_DOMAIN"
-say "Panel: https://$PANEL_DOMAIN"
+say "Dashboard custom: https://$ACCOUNT_DOMAIN"
+say "Pterodactyl asli: https://$PTERODACTYL_DOMAIN (vhost tidak diubah)."
 say "Pterodactyl asli tetap berada di $PTERO_DIR."
 say "Backup (jika update): ${BACKUP_PATH:-tidak ada instalasi lama}."
 say "Catatan: pastikan release ini telah melewati CI dan QA sebelum digunakan di production."

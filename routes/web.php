@@ -15,7 +15,7 @@ Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
     Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show');
 });
 
-Route::domain((string) config('zy4.panel_domain'))->group(function (): void {
+Route::domain((string) config('zy4.account_domain'))->group(function (): void {
     Route::middleware('guest')->group(function (): void {
         Route::get('/login', [AuthController::class, 'showLogin'])->name('panel.login');
         Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1')->name('panel.login.submit');

@@ -15,7 +15,8 @@
         <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
         <env name="APP_DEBUG" value="true"/>
         <env name="LANDING_DOMAIN" value="zy4.test"/>
-        <env name="PANEL_DOMAIN" value="panel.zy4.test"/>
+        <env name="ACCOUNT_DOMAIN" value="account.zy4.test"/>
+        <env name="PTERODACTYL_DOMAIN" value="panel.zy4.test"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
