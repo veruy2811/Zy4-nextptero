@@ -231,4 +231,49 @@ class HostingProvisioningTest extends TestCase
         $this->assertDatabaseCount('hosting_orders', 0);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
     }
+
+    public function test_allocator_prefers_node_with_more_free_ram_and_disk(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 20]]);
+
+        PterodactylNode::create([
+            'pterodactyl_id' => 20,
+            'name' => 'Jakarta-02',
+            'fqdn' => 'node2.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'maintenance_mode' => false,
+            'is_available' => true,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 422,
+            'node_pterodactyl_id' => 20,
+            'ip' => '192.0.2.20',
+            'port' => 25566,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+
+        HostingOrder::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'allocation_id' => 321,
+            'server_name' => 'Existing Heavy Server',
+            'amount' => 15000,
+            'billing_period' => 'monthly',
+            'status' => 'active',
+            'pterodactyl_server_id' => 899,
+            'server_identifier' => 'srv899',
+            'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
+            'expires_at' => now()->addMonth(),
+        ]);
+
+        $this->fakeSuccessfulPterodactylApi();
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Balanced Server');
+
+        $this->assertSame(422, $order->allocation_id);
+    }
+
 }
