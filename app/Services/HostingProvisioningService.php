@@ -373,7 +373,7 @@ class HostingProvisioningService
 
         foreach ($orderedNodes as $node) {
             // Capacity-aware placement cannot safely use Nodes with unknown limits.
-            if ($node->memory_mb <= 0 || $node->disk_mb <= 0) {
+            if ($node->memory_mb <= 0 || $node->disk_mb <= 0 || ! $this->hasFreshExternalUsage($node)) {
                 continue;
             }
 
@@ -416,7 +416,7 @@ class HostingProvisioningService
             ->lockForUpdate()
             ->first();
 
-        if (! $node || $node->memory_mb <= 0 || $node->disk_mb <= 0) {
+        if (! $node || $node->memory_mb <= 0 || $node->disk_mb <= 0 || ! $this->hasFreshExternalUsage($node)) {
             return false;
         }
 
@@ -444,6 +444,12 @@ class HostingProvisioningService
 
         return (int) $node->external_used_memory_mb + $usedMemory + $requiredMemory <= $node->memory_mb
             && (int) $node->external_used_disk_mb + $usedDisk + $requiredDisk <= $node->disk_mb;
+    }
+
+    private function hasFreshExternalUsage(PterodactylNode $node): bool
+    {
+        return $node->external_usage_synced_at !== null
+            && $node->external_usage_synced_at->greaterThanOrEqualTo(now()->subMinutes(10));
     }
 
     private function resourceReservation(int $configuredLimit, int $nodeCapacity): int
