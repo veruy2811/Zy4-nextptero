@@ -58,7 +58,7 @@ cleanup(){
     warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
     if [[ "$DB_TOUCHED" -eq 1 ]]; then
       if [[ "$DB_EXISTED" -eq 1 && -f "$BACKUP_PATH/database.sql" && -n "$DB_BACKUP_NAME" ]]; then
-        mysql "$DB_BACKUP_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
+        mysql -e "DROP DATABASE IF EXISTS `$DB_BACKUP_NAME`; CREATE DATABASE `$DB_BACKUP_NAME` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" && mysql "$DB_BACKUP_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
       elif [[ "$DB_EXISTED" -eq 0 && -n "$DB_NAME" ]]; then
         mysql -e "DROP DATABASE IF EXISTS \`$DB_NAME\`;" || warn "Database baru gagal dibersihkan saat rollback."
       fi
