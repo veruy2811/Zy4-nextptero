@@ -368,16 +368,15 @@ class HostingProvisioningTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_queue_worker_honors_admin_selected_allocation_outside_product_allowlist(): void
+    public function test_queue_worker_rejects_admin_allocation_outside_product_allowlist(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylAllocation::query()->delete();
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Manual Queue Server');
-        $this->assertSame('queued', $order->status);
 
         PterodactylNode::create([
             'pterodactyl_id' => 20,
-            'name' => 'Admin Override Node',
+            'name' => 'Disallowed Node',
             'fqdn' => 'node20.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
@@ -394,12 +393,12 @@ class HostingProvisioningTest extends TestCase
             'is_available' => true,
         ]);
         $order->forceFill(['allocation_id' => 323])->save();
-        $this->fakeSuccessfulPterodactylApi();
 
         $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('active', $processed?->status);
-        $this->assertSame(323, $processed?->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
     public function test_checkout_waits_for_admin_selection_even_when_allowed_node_is_not_synced(): void
