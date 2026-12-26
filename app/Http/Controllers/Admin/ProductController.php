@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class ProductController extends Controller
+{
+    public function index(): View
+    {
+        return view('admin.products.index', [
+            'products' => Product::withTrashed()->orderByDesc('updated_at')->paginate(20),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('admin.products.form', ['product' => new Product()]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $product = Product::create($this->validatedData($request));
+
+        return redirect()->route('admin.products.edit', $product)->with('status', 'Produk berhasil dibuat.');
+    }
+
+    public function edit(Product $product): View
+    {
+        return view('admin.products.form', compact('product'));
+    }
+
+    public function update(Request $request, Product $product): RedirectResponse
+    {
+        $product->update($this->validatedData($request, $product));
+
+        return redirect()->route('admin.products.edit', $product)->with('status', 'Perubahan produk disimpan.');
+    }
+
+    public function destroy(Product $product): RedirectResponse
+    {
+        $product->delete();
+
+        return redirect()->route('admin.products.index')->with('status', 'Produk diarsipkan.');
+    }
+
+    private function validatedData(Request $request, ?Product $product = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'slug' => ['nullable', 'string', 'max:140', Rule::unique('products', 'slug')->ignore($product?->id)],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'price' => ['required', 'integer', 'min:0'],
+            'billing_period' => ['required', Rule::in(['hourly', 'daily', 'weekly', 'monthly', 'yearly', 'lifetime'])],
+            'ram_mb' => ['required', 'integer', 'min:0', 'max:1048576'],
+            'disk_mb' => ['required', 'integer', 'min:0', 'max:1048576'],
+            'cpu_percent' => ['required', 'integer', 'min:0', 'max:100000'],
+            'io_weight' => ['required', 'integer', 'min:10', 'max:1000'],
+            'backup_limit' => ['required', 'integer', 'min:0', 'max:10000'],
+            'database_limit' => ['required', 'integer', 'min:0', 'max:10000'],
+            'allocation_limit' => ['required', 'integer', 'min:1', 'max:10000'],
+            'egg_uuid' => ['nullable', 'string', 'max:191'],
+            'docker_image' => ['nullable', 'string', 'max:255'],
+            'startup' => ['nullable', 'string', 'max:10000'],
+            'environment_json' => ['nullable', 'string', 'max:20000'],
+            'feature_flags_json' => ['nullable', 'string', 'max:20000'],
+            'stock' => ['nullable', 'integer', 'min:0'],
+            'is_active' => ['nullable', 'boolean'],
+            'sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
+        ]);
+
+        $environment = $this->decodeJson($data['environment_json'] ?? '', 'environment_json');
+        $features = $this->decodeJson($data['feature_flags_json'] ?? '', 'feature_flags_json');
+
+        return [
+            ...Arr::except($data, ['slug', 'environment_json', 'feature_flags_json', 'is_active']),
+            'slug' => filled($data['slug'] ?? null) ? Str::slug($data['slug']) : Str::slug($data['name']),
+            'environment' => $environment,
+            'feature_flags' => $features,
+            'is_active' => $request->boolean('is_active'),
+        ];
+    }
+
+    private function decodeJson(string $value, string $field): ?array
+    {
+        if (trim($value) === '') {
+            return null;
+        }
+
+        $decoded = json_decode($value, true);
+        if (! is_array($decoded) || json_last_error() !== JSON_ERROR_NONE) {
+            throw ValidationException::withMessages([$field => 'Isi dengan JSON object atau array yang valid.']);
+        }
+
+        return $decoded;
+    }
+}
