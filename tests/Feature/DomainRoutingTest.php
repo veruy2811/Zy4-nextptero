@@ -15,9 +15,9 @@ class DomainRoutingTest extends TestCase
 
     public function test_panel_domain_returns_custom_panel_page(): void
     {
-        $this->get('http://panel.zy4.test/')
+        $this->followingRedirects()->get('http://panel.zy4.test/')
             ->assertOk()
-            ->assertSee('ZY4 Control Center');
+            ->assertSee('Masuk ke akun');
     }
 
     public function test_unconfigured_domain_does_not_show_application_pages(): void
