@@ -1,12 +1,14 @@
 <?php
 
-namespace App\Models;
+namespace App\\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
 
 class TopUpRequest extends Model
 {
+    protected $table = 'topup_requests';
+
     protected $fillable = [
         'user_id', 'amount', 'status', 'proof_path', 'admin_note',
         'reviewed_by', 'reviewed_at', 'transaction_reference',
