@@ -53,6 +53,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
                 Route::put('/pterodactyl', [AdminPterodactylController::class, 'update'])->name('pterodactyl.update');
                 Route::post('/pterodactyl/test', [AdminPterodactylController::class, 'test'])->middleware('throttle:5,1')->name('pterodactyl.test');
                 Route::post('/pterodactyl/sync-nodes', [AdminPterodactylController::class, 'syncNodes'])->middleware('throttle:2,10')->name('pterodactyl.sync-nodes');
+                Route::post('/pterodactyl/sync-allocations', [AdminPterodactylController::class, 'syncAllocations'])->middleware('throttle:2,10')->name('pterodactyl.sync-allocations');
                 Route::post('/pterodactyl/sync-eggs', [AdminPterodactylController::class, 'syncEggs'])->middleware('throttle:2,10')->name('pterodactyl.sync-eggs');
 
                 Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');

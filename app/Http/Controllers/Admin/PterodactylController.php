@@ -29,6 +29,8 @@ class PterodactylController extends Controller
             'nodes' => PterodactylNode::query()->where('is_available', true)->orderBy('name')->get(),
             'nodeCount' => PterodactylNode::query()->where('is_available', true)->count(),
             'lastNodeSync' => Setting::value('pterodactyl_nodes_last_sync'),
+            'allocationCount' => \App\Models\PterodactylAllocation::query()->where('is_available', true)->where('is_assigned', false)->count(),
+            'lastAllocationSync' => Setting::value('pterodactyl_allocations_last_sync'),
         ]);
     }
 
@@ -132,6 +134,56 @@ class PterodactylController extends Controller
             ]);
 
             return back()->withErrors(['nodes' => 'Sinkronisasi Node gagal; data sebelumnya tetap dipertahankan. '.$exception->getMessage()]);
+        }
+    }
+
+    public function syncAllocations(PterodactylApi $api): RedirectResponse
+    {
+        try {
+            $nodes = PterodactylNode::query()->where('is_available', true)->get();
+            $catalog = [];
+
+            foreach ($nodes as $node) {
+                foreach ($api->allocations((int) $node->pterodactyl_id) as $allocation) {
+                    $allocationId = (int) ($allocation['id'] ?? 0);
+                    if ($allocationId < 1) {
+                        continue;
+                    }
+
+                    $catalog[] = [
+                        'pterodactyl_id' => $allocationId,
+                        'node_pterodactyl_id' => $node->pterodactyl_id,
+                        'ip' => (string) ($allocation['ip'] ?? ''),
+                        'alias' => $allocation['alias'] ?? null,
+                        'port' => (int) ($allocation['port'] ?? 0),
+                        'is_assigned' => (bool) ($allocation['assigned'] ?? false),
+                        'is_available' => true,
+                        'synced_at' => now(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+                }
+            }
+
+            DB::transaction(function () use ($catalog): void {
+                \App\Models\PterodactylAllocation::query()->update(['is_available' => false]);
+                foreach (array_chunk($catalog, 200) as $chunk) {
+                    \App\Models\PterodactylAllocation::query()->upsert(
+                        $chunk,
+                        ['pterodactyl_id'],
+                        ['node_pterodactyl_id', 'ip', 'alias', 'port', 'is_assigned', 'is_available', 'synced_at', 'updated_at']
+                    );
+                }
+                Setting::put('pterodactyl_allocations_last_sync', now()->toIso8601String());
+            });
+
+            AdminAuditLog::record('pterodactyl.allocations.synced', null, ['allocations' => count($catalog)]);
+            return back()->with('status', count($catalog).' Allocation berhasil disinkronkan.');
+        } catch (\Throwable $exception) {
+            AdminAuditLog::record('pterodactyl.allocations.sync_failed', null, [
+                'error' => mb_substr($exception->getMessage(), 0, 300),
+            ]);
+            return back()->withErrors(['allocations' => 'Sinkronisasi Allocation gagal; data sebelumnya tetap dipertahankan. '.$exception->getMessage()]);
         }
     }
 
