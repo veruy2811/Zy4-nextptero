@@ -26,6 +26,12 @@ jobs:
       - name: Validate Composer manifest
         run: composer validate --no-check-publish
 
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run tests
+        run: php artisan test
+
       - name: PHP syntax checks
         run: |
           find app bootstrap config database public resources routes tests -type f -name '*.php' -print0 2>/dev/null | xargs -0 -r -n1 php -l
