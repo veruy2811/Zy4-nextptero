@@ -7,6 +7,9 @@ use App\Services\PterodactylApi;
 use App\Models\AdminAuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use App\Services\WalletService;
+use Illuminate\Support\Facades\DB;
+use App\Models\Product;
 
 Artisan::command('zy4:about', function (): void {
     $this->info('ZY4 NextPtero application bootstrap is installed.');
