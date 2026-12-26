@@ -41,16 +41,16 @@ class AdminHostingOrderActionsTest extends TestCase
             'sort_order' => 1,
         ]);
         PterodactylNode::create([
-            'pterodactyl_id' => 20,
-            'name' => 'Manual Override Node',
-            'fqdn' => 'node20.example.test',
+            'pterodactyl_id' => 10,
+            'name' => 'Allowed Manual Node',
+            'fqdn' => 'node10.example.test',
             'is_available' => true,
             'maintenance_mode' => false,
         ]);
         PterodactylAllocation::create([
             'pterodactyl_id' => 320,
-            'node_pterodactyl_id' => 20,
-            'ip' => '192.0.2.20',
+            'node_pterodactyl_id' => 10,
+            'ip' => '192.0.2.10',
             'port' => 25565,
             'is_assigned' => false,
             'is_available' => true,
@@ -59,7 +59,7 @@ class AdminHostingOrderActionsTest extends TestCase
             'uuid' => (string) Str::uuid(),
             'user_id' => $customer->id,
             'product_id' => $product->id,
-            'server_name' => 'Manual Override Server',
+            'server_name' => 'Manual Assignment Server',
             'amount' => 10000,
             'billing_period' => 'monthly',
             'status' => 'queued',
