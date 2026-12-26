@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PterodactylNode;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -53,10 +54,8 @@ class PterodactylNodePolicyTest extends TestCase
                 'is_active' => '1',
             ])->assertRedirect();
 
-        $this->assertDatabaseHas('products', [
-            'slug' => 'game-hosting',
-            'allowed_node_ids' => '[12]',
-        ]);
+        $this->assertDatabaseHas('products', ['slug' => 'game-hosting']);
+        $this->assertSame([12], Product::query()->where('slug', 'game-hosting')->firstOrFail()->allowed_node_ids);
     }
 
     public function test_admin_can_update_node_selection_priority(): void
