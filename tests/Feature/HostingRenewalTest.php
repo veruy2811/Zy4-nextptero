@@ -186,4 +186,12 @@ class HostingRenewalTest extends TestCase
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
     }
 
+
+    public function test_scheduled_renewal_recovery_command_is_registered(): void
+    {
+        $this->artisan('zy4:recover-renewals')
+            ->expectsOutput('0 renewal berhasil direkonsiliasi.')
+            ->assertExitCode(0);
+    }
+
 }
