@@ -77,24 +77,7 @@ class HostingProvisioningService
                 'amount' => (int) $lockedProduct->price,
                 'billing_period' => $lockedProduct->billing_period,
                 'status' => $allocation ? 'provisioning' : 'queued',
-                'product_snapshot' => [
-                    'name' => $lockedProduct->name,
-                    'price' => (int) $lockedProduct->price,
-                    'billing_period' => $lockedProduct->billing_period,
-                    'ram_mb' => (int) $lockedProduct->ram_mb,
-                    'disk_mb' => (int) $lockedProduct->disk_mb,
-                    'cpu_percent' => (int) $lockedProduct->cpu_percent,
-                    'io_weight' => (int) $lockedProduct->io_weight,
-                    'backup_limit' => (int) $lockedProduct->backup_limit,
-                    'database_limit' => (int) $lockedProduct->database_limit,
-                    'allocation_limit' => (int) $lockedProduct->allocation_limit,
-                    'egg_uuid' => $lockedProduct->egg_uuid,
-                    'docker_image' => $lockedProduct->docker_image,
-                    'startup' => $lockedProduct->startup,
-                    'environment' => $lockedProduct->environment ?? [],
-                    'feature_flags' => $lockedProduct->feature_flags ?? [],
-                    'allowed_node_ids' => $allowedNodeIds,
-                ],
+                'product_snapshot' => $this->snapshotFor($lockedProduct),
             ]);
 
             $this->wallet->debit(
@@ -137,6 +120,14 @@ class HostingProvisioningService
             }
 
             $snapshot = $locked->product_snapshot ?? [];
+            if ($snapshot === []) {
+                $legacyProduct = $locked->product;
+                if (! $legacyProduct) {
+                    return null;
+                }
+                $snapshot = $this->snapshotFor($legacyProduct);
+                $locked->forceFill(['product_snapshot' => $snapshot])->save();
+            }
             $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
             if ($allowedNodeIds === []) {
                 return null;
@@ -192,6 +183,14 @@ class HostingProvisioningService
 
         try {
             $snapshot = $order->product_snapshot ?? [];
+            if ($snapshot === []) {
+                $legacyProduct = $order->product;
+                if (! $legacyProduct) {
+                    throw new \RuntimeException('Snapshot paket tidak tersedia untuk provisioning.');
+                }
+                $snapshot = $this->snapshotFor($legacyProduct);
+                $order->forceFill(['product_snapshot' => $snapshot])->save();
+            }
             $egg = PterodactylEgg::query()->where('uuid', $snapshot['egg_uuid'] ?? null)->firstOrFail();
             $pteroUserId = $this->api->findOrCreateUser($user->name, $user->email);
             $allocation = PterodactylAllocation::query()->where('pterodactyl_id', $order->allocation_id)->firstOrFail();
