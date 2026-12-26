@@ -220,4 +220,36 @@ class HostingRenewalTest extends TestCase
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
     }
 
+
+    public function test_idempotency_key_cannot_be_reused_for_another_order_of_the_same_user(): void
+    {
+        [$user, $order] = $this->fixture();
+        $otherOrder = HostingOrder::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'product_id' => $order->product_id,
+            'server_name' => 'Second Server',
+            'amount' => 15000,
+            'billing_period' => 'monthly',
+            'status' => 'active',
+            'pterodactyl_server_id' => 801,
+            'server_identifier' => 'srv801',
+            'expires_at' => now()->addDays(2),
+        ]);
+        $key = (string) Str::uuid();
+
+        app(HostingRenewalService::class)->renew($user, $order, $key);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $otherOrder, $key);
+            $this->fail('An idempotency key must not be reused for another order.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('renewal', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('hosting_order_renewals', 1);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        $this->assertSame('active', $otherOrder->fresh()->status);
+    }
+
 }
