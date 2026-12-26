@@ -53,17 +53,26 @@ Both DNS records must resolve to the server before installation. Both sites must
 
 ### Installation status
 
-The production installer is **not ready yet**. Do not run `bash install.sh` or a one-line curl installer until a tested installer is published.
+The intended installation command is:
 
-The eventual installer must:
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)
+```
+
+Run it from any directory, including `/root` or a normal user's home directory. The installer must not require `git clone`, and the current working directory must never determine the installation path. It will download the application source from the project's GitHub release/archive and install it automatically into `/var/www/zy4-nextptero`.
+
+The production installer is **not ready yet**, so this command must not be used until `install.sh` is published and tested. The final installer must:
+
 1. Require root/sudo and detect a valid existing Pterodactyl v1.x installation at `/var/www/pterodactyl`.
 2. Stop safely if Pterodactyl is missing or invalid; never reinstall, overwrite, or modify its core files.
 3. Ask for the landing domain and panel domain separately.
 4. Validate domain syntax and DNS resolution to this server before requesting certificates.
-5. Configure two Nginx virtual hosts for the ZY4 application.
-6. Obtain HTTPS certificates for both domains using Certbot and verify renewal.
-7. Configure MySQL, application environment, permissions, and services.
-8. Back up existing ZY4 files/database before updates and provide safe failure handling.
+5. Download source from GitHub without asking the user to clone the repository.
+6. Install into the fixed application directory `/var/www/zy4-nextptero`, regardless of where the command was launched.
+7. Configure two Nginx virtual hosts for the ZY4 application.
+8. Obtain and verify HTTPS certificates for both domains using Certbot; HTTP must redirect to HTTPS and renewal must be enabled.
+9. Configure MySQL, application environment, permissions, and services.
+10. Back up existing ZY4 files/database before updates and provide safe failure handling.
 
 ### Development preview
 
