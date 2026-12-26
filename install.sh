@@ -359,7 +359,7 @@ set_env() {
       fwrite(STDERR, "Newlines are not allowed in .env values.\n");
       exit(2);
     }
-    $escaped = str_replace(["\\", "\"", "$"], ["\\\\", "\\\"", '\\$'], $value);
+    $escaped = str_replace(["\\", "\"", chr(36)], ["\\\\", "\\\"", chr(92) . chr(36)], $value);
     $line = $key . "=\"" . $escaped . "\"";
     $content = file_get_contents($file);
     $pattern = "/^" . preg_quote($key, "/") . "=.*$/m";
