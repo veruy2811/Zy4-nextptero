@@ -51,27 +51,17 @@ class HostingProvisioningService
                 throw ValidationException::withMessages(['product' => 'Admin belum mengizinkan Node untuk paket ini.']);
             }
 
-            $allocation = $this->selectAllocation($allowedNodeIds, (int) $lockedProduct->ram_mb, (int) $lockedProduct->disk_mb);
-            if (! $allocation) {
-                $eligible = PterodactylNode::query()
-                    ->whereIn('pterodactyl_id', $allowedNodeIds)
-                    ->where('is_available', true)
-                    ->where('maintenance_mode', false)
-                    ->exists();
-                if (! $eligible) {
-                    throw ValidationException::withMessages(['allocation' => 'Tidak ada Node aktif yang diizinkan admin.']);
-                }
-            }
-
+            // Node and Allocation are deliberately selected by an administrator
+            // after checkout. A customer purchase must never trigger auto-placement.
             $order = HostingOrder::create([
                 'uuid' => (string) Str::uuid(),
                 'user_id' => $user->id,
                 'product_id' => $lockedProduct->id,
-                'allocation_id' => $allocation?->pterodactyl_id,
+                'allocation_id' => null,
                 'server_name' => trim($serverName),
                 'amount' => (int) $lockedProduct->price,
                 'billing_period' => $lockedProduct->billing_period,
-                'status' => $allocation ? 'provisioning' : 'queued',
+                'status' => 'queued',
                 'product_snapshot' => $this->snapshotFor($lockedProduct),
             ]);
 
@@ -94,7 +84,7 @@ class HostingProvisioningService
         if ($order->status === 'queued') {
             $user->notify(new \App\Notifications\AccountActivityNotification([
                 'title' => 'Pesanan masuk antrean',
-                'message' => 'Allocation pada Node yang diizinkan sedang penuh. Pesanan akan diproses otomatis saat port tersedia.',
+                'message' => 'Pesanan menunggu admin memilih Node dan Allocation sebelum server dibuat.',
                 'url' => route('orders.show', $order),
                 'order_id' => $order->id,
                 'status' => 'warning',
@@ -153,12 +143,8 @@ class HostingProvisioningService
                     $allocation = null;
                 }
             } else {
-                $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
-                if ($allowedNodeIds === []) {
-                    return null;
-                }
-
-                $allocation = $this->selectAllocation($allowedNodeIds, (int) ($snapshot['ram_mb'] ?? 0), (int) ($snapshot['disk_mb'] ?? 0));
+                // An order without an explicit administrator allocation must stay queued.
+                return null;
             }
 
             if (! $allocation) {
@@ -401,98 +387,6 @@ class HostingProvisioningService
                 'provisioning' => 'Provisioning gagal. Saldo sudah dikembalikan otomatis. Detail: '.$exception->getMessage(),
             ]);
         }
-    }
-
-    private function selectAllocation(array $allowedNodeIds, int $requiredMemoryMb = 0, int $requiredDiskMb = 0): ?PterodactylAllocation
-    {
-        $nodes = PterodactylNode::query()
-            ->whereIn('pterodactyl_id', $allowedNodeIds)
-            ->where('is_available', true)
-            ->where('maintenance_mode', false)
-            ->lockForUpdate()
-            ->get();
-
-        if ($nodes->isEmpty()) {
-            return null;
-        }
-
-        $nodesById = $nodes->keyBy('pterodactyl_id');
-        $loads = [];
-        $orders = HostingOrder::query()
-            ->with(['allocation', 'product'])
-            ->whereNotNull('allocation_id')
-            ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
-            ->get();
-
-        foreach ($orders as $existingOrder) {
-            $nodeId = $existingOrder->allocation?->node_pterodactyl_id;
-            if (! $nodeId) {
-                continue;
-            }
-
-            $node = $nodesById->get($nodeId);
-            if (! $node) {
-                continue;
-            }
-
-            $snapshot = $existingOrder->product_snapshot ?? [];
-            $loads[$nodeId]['memory'] = ($loads[$nodeId]['memory'] ?? 0)
-                + $this->resourceReservation((int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0), (int) $node->memory_mb);
-            $loads[$nodeId]['disk'] = ($loads[$nodeId]['disk'] ?? 0)
-                + $this->resourceReservation((int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0), (int) $node->disk_mb);
-        }
-
-        $orderedNodes = $nodes->sort(function (PterodactylNode $left, PterodactylNode $right) use ($loads): int {
-            $leftMemory = (int) ($loads[$left->pterodactyl_id]['memory'] ?? 0) + (int) $left->external_used_memory_mb;
-            $leftDisk = (int) ($loads[$left->pterodactyl_id]['disk'] ?? 0) + (int) $left->external_used_disk_mb;
-            $rightMemory = (int) ($loads[$right->pterodactyl_id]['memory'] ?? 0) + (int) $right->external_used_memory_mb;
-            $rightDisk = (int) ($loads[$right->pterodactyl_id]['disk'] ?? 0) + (int) $right->external_used_disk_mb;
-            $leftRatio = max(
-                $left->memory_mb > 0 ? $leftMemory / $left->memory_mb : 0,
-                $left->disk_mb > 0 ? $leftDisk / $left->disk_mb : 0
-            );
-            $rightRatio = max(
-                $right->memory_mb > 0 ? $rightMemory / $right->memory_mb : 0,
-                $right->disk_mb > 0 ? $rightDisk / $right->disk_mb : 0
-            );
-
-            return ((int) $right->priority <=> (int) $left->priority) ?: ($leftRatio <=> $rightRatio);
-        });
-
-        foreach ($orderedNodes as $node) {
-            // Capacity-aware placement cannot safely use Nodes with unknown limits.
-            if ($node->memory_mb <= 0 || $node->disk_mb <= 0 || ! $this->hasFreshExternalUsage($node)) {
-                continue;
-            }
-
-            $usedMemory = (int) (($loads[$node->pterodactyl_id]['memory'] ?? 0) + (int) $node->external_used_memory_mb);
-            $usedDisk = (int) (($loads[$node->pterodactyl_id]['disk'] ?? 0) + (int) $node->external_used_disk_mb);
-            $nodeRequiredMemory = $this->resourceReservation($requiredMemoryMb, (int) $node->memory_mb);
-            $nodeRequiredDisk = $this->resourceReservation($requiredDiskMb, (int) $node->disk_mb);
-
-            if ($usedMemory + $nodeRequiredMemory > $node->memory_mb
-                || $usedDisk + $nodeRequiredDisk > $node->disk_mb) {
-                continue;
-            }
-
-            $allocation = PterodactylAllocation::query()
-                ->where('node_pterodactyl_id', $node->pterodactyl_id)
-                ->where('is_available', true)
-                ->where('is_assigned', false)
-                ->whereNotIn('pterodactyl_id', HostingOrder::query()
-                    ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
-                    ->select('allocation_id'))
-                ->orderBy('port')
-                ->lockForUpdate()
-                ->first();
-
-            if ($allocation) {
-                return $allocation;
-            }
-        }
-
-        return null;
     }
 
     private function nodeHasCapacity(int $nodeId, int $excludeOrderId, int $requiredMemoryMb, int $requiredDiskMb): bool
