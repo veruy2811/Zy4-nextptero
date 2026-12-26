@@ -4,7 +4,7 @@ IFS=$'\n\t'
 
 # ZY4 NextPtero remote installer.
 # Run: bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)
-# This installer intentionally consumes a published GitHub Release archive (not git clone).
+# The installer downloads the application source from a published GitHub Release archive.
 
 readonly REPO="veruy2811/Zy4-nextptero"
 readonly PTERO_DIR="/var/www/pterodactyl"
@@ -22,6 +22,14 @@ PTERODACTYL_DOMAIN=""
 DB_NAME="zy4_nextptero"
 DB_USER="zy4_nextptero"
 DB_PASSWORD=""
+MAIL_HOST=""
+MAIL_PORT="587"
+MAIL_SCHEME="smtp"
+MAIL_USERNAME=""
+MAIL_PASSWORD=""
+MAIL_FROM_ADDRESS=""
+MAIL_FROM_NAME="ZY4 Hosting"
+MAIL_EHLO_DOMAIN=""
 RELEASE_URL=""
 BACKUP_PATH=""
 OLD_DIR=""
@@ -211,6 +219,27 @@ fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
 [[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
 
+say "Mengatur SMTP untuk verifikasi email dan reset password..."
+read -r -p "SMTP host: " MAIL_HOST
+read -r -p "SMTP port [587]: " input
+if [[ -n "$input" ]]; then MAIL_PORT="$input"; else MAIL_PORT="587"; fi
+read -r -p "SMTP scheme smtp/smtps [smtp]: " input
+if [[ -n "$input" ]]; then MAIL_SCHEME="$input"; else MAIL_SCHEME="smtp"; fi
+read -r -p "SMTP username (boleh kosong jika relay tanpa autentikasi): " MAIL_USERNAME
+read -r -s -p "SMTP password (wajib jika username diisi): " MAIL_PASSWORD; printf '\n'
+read -r -p "Email pengirim [noreply@$ACCOUNT_DOMAIN]: " input
+if [[ -n "$input" ]]; then MAIL_FROM_ADDRESS="$input"; else MAIL_FROM_ADDRESS="noreply@$ACCOUNT_DOMAIN"; fi
+read -r -p "Nama pengirim [ZY4 Hosting]: " input
+if [[ -n "$input" ]]; then MAIL_FROM_NAME="$input"; else MAIL_FROM_NAME="ZY4 Hosting"; fi
+[[ "$MAIL_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "SMTP host tidak valid."
+[[ "$MAIL_PORT" =~ ^[0-9]{1,5}$ ]] && (( MAIL_PORT >= 1 && MAIL_PORT <= 65535 )) || die "SMTP port harus 1-65535."
+[[ "$MAIL_SCHEME" == "smtp" || "$MAIL_SCHEME" == "smtps" ]] || die "SMTP scheme harus smtp atau smtps."
+[[ "$MAIL_FROM_ADDRESS" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "Email pengirim SMTP tidak valid."
+name_length="$(printf '%s' "$MAIL_FROM_NAME" | wc -c)"
+[[ "$name_length" -le 120 ]] || die "Nama pengirim maksimal 120 karakter."
+if [[ -n "$MAIL_USERNAME" && -z "$MAIL_PASSWORD" ]]; then die "Password SMTP wajib diisi jika username SMTP digunakan."; fi
+MAIL_EHLO_DOMAIN="$(printf '%s' "$MAIL_FROM_ADDRESS" | cut -d@ -f2-)"
+
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S)"
@@ -275,12 +304,18 @@ fi
 
 # Preserve custom integration keys/settings on updates; only managed keys are changed.
 set_env() {
-  local key="$1" value="$2" file="$STAGE_DIR/.env"
+  local key="$1" value="$2" file="$STAGE_DIR/.env" escaped_value
+  escaped_value="$(printf '%s' "$value" | sed -e 's/[\\&|]/\\&/g')"
   if grep -q "^${key}=" "$file"; then
-    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
+    sed -i "s|^${key}=.*|${key}=${escaped_value}|" "$file"
   else
     printf '%s=%s\n' "$key" "$value" >> "$file"
   fi
+}
+dotenv_quote() {
+  local value="$1"
+  value="$(printf '%s' "$value" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
+  printf '"%s"' "$value"
 }
 set_env APP_NAME '"ZY4 Hosting"'
 set_env APP_ENV production
@@ -305,6 +340,15 @@ set_env SESSION_LIFETIME 120
 set_env SESSION_ENCRYPT true
 set_env CACHE_STORE file
 set_env QUEUE_CONNECTION database
+set_env MAIL_MAILER smtp
+set_env MAIL_SCHEME "$MAIL_SCHEME"
+set_env MAIL_HOST "$MAIL_HOST"
+set_env MAIL_PORT "$MAIL_PORT"
+set_env MAIL_USERNAME "$(dotenv_quote "$MAIL_USERNAME")"
+set_env MAIL_PASSWORD "$(dotenv_quote "$MAIL_PASSWORD")"
+set_env MAIL_EHLO_DOMAIN "$MAIL_EHLO_DOMAIN"
+set_env MAIL_FROM_ADDRESS "$MAIL_FROM_ADDRESS"
+set_env MAIL_FROM_NAME "$(dotenv_quote "$MAIL_FROM_NAME")"
 APP_KEY="$(grep '^APP_KEY=' "$STAGE_DIR/.env" | head -n1 | cut -d= -f2- || true)"
 if [[ -z "$APP_KEY" ]]; then
   APP_KEY="base64:$(openssl rand -base64 32)"
