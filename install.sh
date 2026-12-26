@@ -153,8 +153,12 @@ if [[ -e "$APP_DIR" ]]; then
   [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 yang dikenali."
   warn "Direktori aplikasi sudah ada. Mode update akan membuat backup sebelum mengganti source."
   if [[ -f "$APP_DIR/.env" ]]; then
+    EXISTING_APP_ENV="$(grep -m1 '^APP_ENV=' "$APP_DIR/.env" | cut -d= -f2- | tr -d '"' || true)"
+    if [[ "$DEPLOYMENT_MODE" == "staging" && "$EXISTING_APP_ENV" != "staging" ]]; then die "Direktori aplikasi bukan instalasi staging; menolak menimpa aplikasi non-staging."; fi
+    if [[ "$DEPLOYMENT_MODE" == "production" && "$EXISTING_APP_ENV" == "staging" ]]; then die "Direktori berisi instalasi staging; pisahkan sebelum instalasi produksi."; fi
     DB_NAME="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || echo "$DB_NAME")"
     DB_USER="$(grep '^DB_USERNAME=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || echo "$DB_USER")"
+    if [[ "$DEPLOYMENT_MODE" == "staging" && "$DB_NAME" != "zy4_nextptero_staging" ]]; then die "Database aplikasi existing bukan database staging. Menolak melanjutkan."; fi
   fi
 fi
 
