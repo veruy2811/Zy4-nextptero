@@ -31,6 +31,12 @@ class ServerControlController extends Controller
         return response()->json($api->websocket($request->user(), $order));
     }
 
+    public function details(Request $request, HostingOrder $order, PterodactylClientApi $api): JsonResponse
+    {
+        $this->owned($request, $order);
+        return response()->json($api->serverDetails($request->user(), $order));
+    }
+
     public function resources(Request $request, HostingOrder $order, PterodactylClientApi $api): JsonResponse
     {
         $this->owned($request, $order);

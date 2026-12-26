@@ -64,6 +64,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/servers/{order}/console', [ServerControlController::class, 'console'])->name('servers.console');
             Route::get('/servers/{order}/console/credentials', [ServerControlController::class, 'websocket'])->middleware('throttle:30,1')->name('servers.console.credentials');
             Route::get('/servers/{order}/resources', [ServerControlController::class, 'resources'])->middleware('throttle:30,1')->name('servers.resources');
+            Route::get('/servers/{order}/details', [ServerControlController::class, 'details'])->middleware('throttle:30,1')->name('servers.details');
             Route::post('/servers/{order}/power', [ServerControlController::class, 'power'])->middleware('throttle:10,1')->name('servers.power');
             Route::post('/servers/{order}/command', [ServerControlController::class, 'command'])->middleware('throttle:30,1')->name('servers.command');
             Route::get('/servers/{order}/backups', [ServerResourceController::class, 'backups'])->name('servers.backups');

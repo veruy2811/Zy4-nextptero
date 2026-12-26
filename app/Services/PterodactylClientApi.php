@@ -62,6 +62,16 @@ class PterodactylClientApi
         ])->throw();
     }
 
+    public function serverDetails(User $user, HostingOrder $order): array
+    {
+        $this->ownedOrder($user, $order);
+
+        return $this->request($user)
+            ->get('servers/'.$order->server_identifier)
+            ->throw()
+            ->json('attributes', []);
+    }
+
     public function resources(User $user, HostingOrder $order): array
     {
         $this->ownedOrder($user, $order);
