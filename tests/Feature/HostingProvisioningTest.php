@@ -411,4 +411,17 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame(323, $order->allocation_id);
     }
 
+    public function test_order_is_queued_when_requested_resources_exceed_allowed_node_capacity(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['ram_mb' => 70000]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Oversized Server');
+
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        $this->assertSame(70000, $order->product_snapshot['ram_mb']);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
 }
