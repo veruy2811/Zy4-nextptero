@@ -53,6 +53,8 @@ sudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero
 - [ ] Akun yang belum diverifikasi tidak dapat menggunakan fitur hosting.
 - [ ] Login, logout, reset password, dan perubahan password berfungsi.
 - [ ] Reset password tidak mengungkap apakah email terdaftar.
+- [ ] Perubahan nama profil dapat dilakukan tanpa reautentikasi.
+- [ ] Perubahan email ditolak tanpa password saat ini, lalu berhasil dengan password benar dan menghapus status verifikasi email lama.
 - [ ] Rate limit login, registrasi, reset password, dan pengiriman ulang verifikasi berfungsi.
 - [ ] Pelanggan tidak dapat membuka halaman admin.
 - [ ] Pelanggan tidak dapat membaca atau mengubah notifikasi, order, top-up, atau server milik akun lain.
