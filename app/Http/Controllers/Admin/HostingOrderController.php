@@ -122,6 +122,7 @@ class HostingOrderController extends Controller
             ->where('pterodactyl_nodes.is_available', true)
             ->where('pterodactyl_nodes.maintenance_mode', false)
             ->whereNotIn('pterodactyl_allocations.pterodactyl_id', HostingOrder::query()
+                ->where('id', '!=', $order->id)
                 ->whereNotNull('allocation_id')
                 ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
                 ->select('allocation_id'))
