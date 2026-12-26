@@ -101,6 +101,14 @@ class PterodactylFileManagerTest extends TestCase
             ->assertSee('server.properties');
     }
 
+    public function test_file_manager_rejects_double_encoded_path_traversal(): void
+    {
+        [$user, $order] = $this->order();
+        $this->actingAs($user)
+            ->get('http://account.zy4.test/servers/'.$order->id.'/files?directory=%252e%252e%252fetc')
+            ->assertUnprocessable();
+    }
+
     public function test_file_manager_rejects_path_traversal(): void
     {
         [$user, $order] = $this->order();
