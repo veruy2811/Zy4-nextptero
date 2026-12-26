@@ -21,6 +21,14 @@ class HostingOrderController extends Controller
         ]);
     }
 
+    public function renew(Request $request, HostingOrder $order, HostingRenewalService $renewals): RedirectResponse
+    {
+        abort_unless($order->user_id === $request->user()->id, 404);
+        $validated = $request->validate(['idempotency_key' => ['required', 'uuid']]);
+        $renewals->renew($request->user(), $order, $validated['idempotency_key']);
+        return redirect()->route('orders.show', $order)->with('status', 'Server berhasil diperpanjang.');
+    }
+
     public function show(HostingOrder $order): View
     {
         abort_unless($order->user_id === auth()->id(), 404);

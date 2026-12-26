@@ -112,6 +112,16 @@ class PterodactylApi
         return $attributes;
     }
 
+    public function suspendServer(int $serverId): void
+    {
+        $this->request()->post('servers/'.$serverId.'/suspend')->throw();
+    }
+
+    public function unsuspendServer(int $serverId): void
+    {
+        $this->request()->post('servers/'.$serverId.'/unsuspend')->throw();
+    }
+
     public function deleteServer(int $serverId): void
     {
         $this->request()->delete('servers/'.$serverId)->throw();
