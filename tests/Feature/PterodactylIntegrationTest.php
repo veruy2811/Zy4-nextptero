@@ -87,10 +87,7 @@ class PterodactylIntegrationTest extends TestCase
         Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('c', 40)));
 
         Http::fake([
-            'panel.example.test/api/application/nests*' => Http::response([
-                'data' => [['attributes' => ['id' => 5, 'name' => 'Minecraft']]],
-                'meta' => ['pagination' => ['total_pages' => 1]],
-            ]),
+            // Match the nested Egg endpoint before the broader Nest endpoint.
             'panel.example.test/api/application/nests/5/eggs*' => Http::response([
                 'data' => [[
                     'attributes' => [
@@ -109,6 +106,10 @@ class PterodactylIntegrationTest extends TestCase
                         ]]],
                     ],
                 ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+            'panel.example.test/api/application/nests*' => Http::response([
+                'data' => [['attributes' => ['id' => 5, 'name' => 'Minecraft']]],
                 'meta' => ['pagination' => ['total_pages' => 1]],
             ]),
         ]);
