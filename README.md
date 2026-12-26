@@ -63,7 +63,7 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 ## Requirements
 
 - Existing Pterodactyl 1.x installation at \`/var/www/pterodactyl\`.
-- PHP 8.2+, Composer 2, MySQL, Nginx, Certbot, and an SMTP relay for account verification/password reset.
+- PHP 8.3 CLI + PHP 8.3-FPM, Composer 2, MySQL, Nginx, Certbot, and an SMTP relay for account verification/password reset.
 - The installer detects the existing Pterodactyl installation and blocks Pterodactyl 2.x.
 - Customer console/file/backup/database controls require a Client API key from the customer's Pterodactyl account. The email must match the ZY4 account email.
 
@@ -78,6 +78,8 @@ sudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero
 It can be run from any working directory. It downloads a versioned GitHub Release archive (no manual \`git clone\`) and installs to \`/var/www/zy4-nextptero\`.
 
 **Important: the production release gate is intentionally closed.** The installer refuses to proceed unless the release archive contains \`.zy4-release-ready\`. This marker must not be added until the release has passed live staging QA.
+
+The installer currently requires the PHP CLI binary `php8.3`, the `/run/php/php8.3-fpm.sock` socket, and the active `php8.3-fpm` service. CLI and FPM are pinned to the same PHP 8.3 minor version.
 
 The installer currently includes:
 - Three-domain validation and DNS checks.
@@ -158,7 +160,7 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 ## Persyaratan
 
 - Pterodactyl 1.x yang sudah terpasang di \`/var/www/pterodactyl\`.
-- PHP 8.2+, Composer 2, MySQL, Nginx, Certbot, dan SMTP relay untuk verifikasi email/reset password.
+- PHP 8.3 CLI + PHP 8.3-FPM, Composer 2, MySQL, Nginx, Certbot, dan SMTP relay untuk verifikasi email/reset password.
 - Pterodactyl 2.x ditolak oleh pemeriksaan kompatibilitas installer.
 - Fitur console, file, backup, dan database pelanggan membutuhkan Client API key dari akun Pterodactyl pelanggan. Email akun harus sama dengan email ZY4.
 

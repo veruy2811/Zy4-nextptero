@@ -119,24 +119,25 @@ case "${ID:-}" in ubuntu|debian) ;; *) die "Installer saat ini mendukung Ubuntu/
 for c in curl tar awk grep sed openssl mysqldump getent; do need "$c"; done
 [[ -d "$NGINX_AVAILABLE" && -d "$NGINX_ENABLED" ]] || die "Nginx belum terpasang atau layout sites-available/sites-enabled tidak ditemukan."
 command -v nginx >/dev/null 2>&1 || die "Nginx belum terpasang."
-command -v php >/dev/null 2>&1 || die "PHP belum terpasang."
-php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") ? 0 : 1);' || die "ZY4 membutuhkan PHP 8.2 atau lebih baru."
+command -v php8.3 >/dev/null 2>&1 || die "PHP CLI 8.3 belum terpasang (php8.3)."
+PHP_BIN="$(command -v php8.3)"
+"$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);' || die "ZY4 deployment mewajibkan PHP CLI 8.3."
 command -v mysql >/dev/null 2>&1 || die "MySQL/MariaDB client tidak ditemukan."
 command -v composer >/dev/null 2>&1 || die "Composer tidak ditemukan."
 composer --version | grep -Eq "Composer version 2\\." || die "Composer 2.x diperlukan."
-PHP_BIN="$(command -v php)"
-FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print 2>/dev/null | sort -V | tail -n1)"
-[[ -n "$FPM_SOCKET" ]] || die "PHP-FPM socket tidak ditemukan di /run/php."
-FPM_VERSION="$(basename "$FPM_SOCKET" | sed -E 's/^php([0-9]+\.[0-9]+)-fpm\.sock$/\1/')"
-[[ "$FPM_VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "Versi PHP-FPM tidak dapat dideteksi dari socket $FPM_SOCKET."
-php -r 'exit(version_compare($argv[1], "8.2.0", ">=") ? 0 : 1);' "$FPM_VERSION" || die "PHP-FPM harus versi 8.2 atau lebih baru."
-PHP_INI_FILE="/etc/php/$FPM_VERSION/fpm/php.ini"
-PHP_INI_SERVICE="php$FPM_VERSION-fpm"
+FPM_VERSION="8.3"
+FPM_SOCKET="/run/php/php8.3-fpm.sock"
+[[ -S "$FPM_SOCKET" ]] || die "Socket PHP 8.3-FPM tidak ditemukan: $FPM_SOCKET"
+FPM_SERVICE="php8.3-fpm"
+[[ -f "/etc/php/8.3/fpm/php.ini" ]] || die "Konfigurasi PHP 8.3-FPM tidak ditemukan."
+
+PHP_INI_FILE="/etc/php/8.3/fpm/php.ini"
+PHP_INI_SERVICE="php8.3-fpm"
 [[ -f "$PHP_INI_FILE" ]] || die "Konfigurasi PHP-FPM tidak ditemukan: $PHP_INI_FILE"
 systemctl is-active --quiet "$PHP_INI_SERVICE" || die "Service $PHP_INI_SERVICE tidak aktif."
 
-PTERO_VERSION="$(php -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "";' 2>/dev/null || true)"
-PTERO_LARAVEL_VERSION="$(php -r '$j=json_decode(file_get_contents($argv[1]),true); foreach (($j["packages"] ?? []) as $p) { if (($p["name"] ?? "") === "laravel/framework") { echo ltrim($p["version"] ?? "", "v"); break; } }' "$PTERO_DIR/composer.lock" 2>/dev/null || true)"
+PTERO_VERSION="$("$PHP_BIN" -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "";' 2>/dev/null || true)"
+PTERO_LARAVEL_VERSION="$("$PHP_BIN" -r '$j=json_decode(file_get_contents($argv[1]),true); foreach (($j["packages"] ?? []) as $p) { if (($p["name"] ?? "") === "laravel/framework") { echo ltrim($p["version"] ?? "", "v"); break; } }' "$PTERO_DIR/composer.lock" 2>/dev/null || true)"
 [[ -n "$PTERO_LARAVEL_VERSION" ]] || die "Tidak dapat mendeteksi versi Laravel/Pterodactyl dari composer.lock."
 PTERO_LARAVEL_MAJOR="${PTERO_LARAVEL_VERSION%%.*}"
 [[ "$PTERO_LARAVEL_MAJOR" =~ ^[0-9]+$ && "$PTERO_LARAVEL_MAJOR" -ge 8 && "$PTERO_LARAVEL_MAJOR" -lt 13 ]] || die "Panel terdeteksi memakai Laravel $PTERO_LARAVEL_VERSION. Installer ini hanya mendukung Pterodactyl 1.x (Laravel 8-12); Pterodactyl 2.x tidak didukung."
@@ -183,7 +184,7 @@ say "Ketiga DNS mengarah ke $SERVER_IPV4; vhost dan HTTPS Pterodactyl terdeteksi
 
 say "Mengambil metadata GitHub Release..."
 release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
-release_tag="$(printf '%s' "$release_json" | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
+release_tag="$(printf '%s' "$release_json" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
 [[ -n "$release_tag" ]] || die "GitHub belum memiliki release stabil. Installer tidak akan memasang branch main yang belum dirilis."
 RELEASE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
 say "Release terpilih: $release_tag"
@@ -195,7 +196,7 @@ tar -xzf "$WORK_DIR/source.tar.gz" -C "$WORK_DIR/source" --strip-components=1
 grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$WORK_DIR/source/composer.json" || die "Arsip bukan paket ZY4 NextPtero."
 
 say "Memeriksa dependency release..."
-php -r '$j=json_decode(file_get_contents($argv[1]),true); exit(isset($j["require"]["laravel/framework"]) ? 0 : 1);' "$WORK_DIR/source/composer.json" || die "Dependency Laravel tidak ditemukan."
+"$PHP_BIN" -r '$j=json_decode(file_get_contents($argv[1]),true); exit(isset($j["require"]["laravel/framework"]) ? 0 : 1);' "$WORK_DIR/source/composer.json" || die "Dependency Laravel tidak ditemukan."
 composer validate --no-check-publish "$WORK_DIR/source/composer.json" || die "composer.json release tidak valid."
 
 say "Meminta konfigurasi database..."
@@ -304,7 +305,7 @@ fi
 # Preserve custom integration keys/settings on updates; only managed keys are changed.
 set_env() {
   local key="$1" value="$2" file="$STAGE_DIR/.env"
-  php -r '
+  "$PHP_BIN" -r '
     $file = $argv[1];
     $key = $argv[2];
     $value = $argv[3];
@@ -369,9 +370,9 @@ composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-d
 composer check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
 composer audit --working-dir="$STAGE_DIR"
 [[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
-php "$STAGE_DIR/artisan" config:clear
-php "$STAGE_DIR/artisan" migrate --force
-php "$STAGE_DIR/artisan" zy4:admin:create --ensure
+"$PHP_BIN" "$STAGE_DIR/artisan" config:clear
+"$PHP_BIN" "$STAGE_DIR/artisan" migrate --force
+"$PHP_BIN" "$STAGE_DIR/artisan" zy4:admin:create --ensure
 
 if [[ -d "$APP_DIR" ]]; then
   OLD_DIR="/var/www/.zy4-nextptero-old.$$"
@@ -470,7 +471,7 @@ systemctl reload nginx
 curl -fsSI "https://$LANDING_DOMAIN" >/dev/null || die "Landing domain belum merespons HTTPS."
 curl -fsSI "https://$ACCOUNT_DOMAIN" >/dev/null || die "Dashboard account belum merespons HTTPS."
 curl -fsSI "https://$PTERODACTYL_DOMAIN" >/dev/null || die "Panel Pterodactyl belum merespons HTTPS."
-php "$APP_DIR/artisan" optimize:clear
+"$PHP_BIN" "$APP_DIR/artisan" optimize:clear
 chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"
 
 say "Instalasi selesai. Landing: https://$LANDING_DOMAIN"
