@@ -59,8 +59,35 @@ jobs:
           find app bootstrap config database public resources routes tests -type f -name '*.php' -print0 2>/dev/null | xargs -0 -r -n1 php -l
           php -l artisan
 
-  persist-lock:
+  php82-compat:
     needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, curl, pdo_mysql, sqlite3
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Check PHP 8.2 platform requirements
+        run: composer check-platform-reqs
+
+      - name: Audit locked dependencies
+        run: composer audit
+
+      - name: Run PHP 8.2 test suite
+        run: php artisan test
+
+  persist-lock:
+    needs: [validate, php82-compat]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
