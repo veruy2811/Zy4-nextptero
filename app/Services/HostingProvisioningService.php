@@ -44,29 +44,17 @@ class HostingProvisioningService
                 throw ValidationException::withMessages(['product' => 'Admin belum mengizinkan Node untuk paket ini.']);
             }
 
-            $eligibleNodeIds = PterodactylNode::query()
-                ->whereIn('pterodactyl_id', $allowedNodeIds)
-                ->where('is_available', true)
-                ->where('maintenance_mode', false)
-                ->pluck('pterodactyl_id')
-                ->all();
-
-            if ($eligibleNodeIds === []) {
-                throw ValidationException::withMessages(['allocation' => 'Tidak ada Node aktif yang diizinkan admin.']);
+            $allocation = $this->selectAllocation($allowedNodeIds);
+            if (! $allocation) {
+                $eligible = PterodactylNode::query()
+                    ->whereIn('pterodactyl_id', $allowedNodeIds)
+                    ->where('is_available', true)
+                    ->where('maintenance_mode', false)
+                    ->exists();
+                if (! $eligible) {
+                    throw ValidationException::withMessages(['allocation' => 'Tidak ada Node aktif yang diizinkan admin.']);
+                }
             }
-
-            $allocation = PterodactylAllocation::query()
-                ->whereIn('node_pterodactyl_id', $eligibleNodeIds)
-                ->where('is_available', true)
-                ->where('is_assigned', false)
-                ->whereNotIn('pterodactyl_id', HostingOrder::query()
-                    ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
-                    ->select('allocation_id'))
-                ->orderBy('node_pterodactyl_id')
-                ->orderBy('port')
-                ->lockForUpdate()
-                ->first();
 
             $order = HostingOrder::create([
                 'uuid' => (string) Str::uuid(),
@@ -133,29 +121,7 @@ class HostingProvisioningService
                 return null;
             }
 
-            $eligibleNodeIds = PterodactylNode::query()
-                ->whereIn('pterodactyl_id', $allowedNodeIds)
-                ->where('is_available', true)
-                ->where('maintenance_mode', false)
-                ->pluck('pterodactyl_id')
-                ->all();
-
-            if ($eligibleNodeIds === []) {
-                return null;
-            }
-
-            $allocation = PterodactylAllocation::query()
-                ->whereIn('node_pterodactyl_id', $eligibleNodeIds)
-                ->where('is_available', true)
-                ->where('is_assigned', false)
-                ->whereNotIn('pterodactyl_id', HostingOrder::query()
-                    ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
-                    ->select('allocation_id'))
-                ->orderBy('node_pterodactyl_id')
-                ->orderBy('port')
-                ->lockForUpdate()
-                ->first();
+            $allocation = $this->selectAllocation($allowedNodeIds);
 
             if (! $allocation) {
                 return null;
@@ -309,6 +275,68 @@ class HostingProvisioningService
                 'provisioning' => 'Provisioning gagal. Saldo sudah dikembalikan otomatis. Detail: '.$exception->getMessage(),
             ]);
         }
+    }
+
+    private function selectAllocation(array $allowedNodeIds): ?PterodactylAllocation
+    {
+        $nodes = PterodactylNode::query()
+            ->whereIn('pterodactyl_id', $allowedNodeIds)
+            ->where('is_available', true)
+            ->where('maintenance_mode', false)
+            ->get();
+
+        if ($nodes->isEmpty()) {
+            return null;
+        }
+
+        $loads = [];
+        $orders = HostingOrder::query()
+            ->with(['allocation', 'product'])
+            ->whereNotNull('allocation_id')
+            ->whereIn('status', ['provisioning', 'active', 'suspended'])
+            ->get();
+
+        foreach ($orders as $existingOrder) {
+            $nodeId = $existingOrder->allocation?->node_pterodactyl_id;
+            if (! $nodeId) {
+                continue;
+            }
+
+            $snapshot = $existingOrder->product_snapshot ?? [];
+            $loads[$nodeId]['memory'] = ($loads[$nodeId]['memory'] ?? 0)
+                + (int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0);
+            $loads[$nodeId]['disk'] = ($loads[$nodeId]['disk'] ?? 0)
+                + (int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0);
+        }
+
+        $orderedNodes = $nodes->sortBy(function (PterodactylNode $node) use ($loads): float {
+            $usedMemory = (int) ($loads[$node->pterodactyl_id]['memory'] ?? 0);
+            $usedDisk = (int) ($loads[$node->pterodactyl_id]['disk'] ?? 0);
+            $memoryRatio = $node->memory_mb > 0 ? $usedMemory / $node->memory_mb : 0;
+            $diskRatio = $node->disk_mb > 0 ? $usedDisk / $node->disk_mb : 0;
+
+            return max($memoryRatio, $diskRatio);
+        });
+
+        foreach ($orderedNodes as $node) {
+            $allocation = PterodactylAllocation::query()
+                ->where('node_pterodactyl_id', $node->pterodactyl_id)
+                ->where('is_available', true)
+                ->where('is_assigned', false)
+                ->whereNotIn('pterodactyl_id', HostingOrder::query()
+                    ->whereNotNull('allocation_id')
+                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
+                    ->select('allocation_id'))
+                ->orderBy('port')
+                ->lockForUpdate()
+                ->first();
+
+            if ($allocation) {
+                return $allocation;
+            }
+        }
+
+        return null;
     }
 
     private function snapshotFor(Product $product): array
