@@ -34,7 +34,7 @@ jobs:
         run: composer validate --no-check-publish
 
       - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        run: composer install --no-interaction --prefer-dist --no-progress --no-security-blocking
 
       - name: Audit installed dependencies
         run: composer audit
