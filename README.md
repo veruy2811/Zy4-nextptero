@@ -17,7 +17,7 @@ ZY4 NextPtero is a separate Laravel application. Pterodactyl remains the server-
 
 - Existing Pterodactyl installation is mandatory at `/var/www/pterodactyl`.
 - ZY4 application target directory: `/var/www/zy4-nextptero`.
-- PHP 8.2+ / Laravel 11.
+- PHP 8.2+ / Laravel 12.
 - MySQL database.
 - Nginx with two separate virtual hosts.
 - Let's Encrypt SSL certificates issued and renewed with Certbot.
