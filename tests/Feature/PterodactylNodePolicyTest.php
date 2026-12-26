@@ -59,6 +59,29 @@ class PterodactylNodePolicyTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_update_node_selection_priority(): void
+    {
+        PterodactylNode::create([
+            'pterodactyl_id' => 21,
+            'name' => 'Priority Node',
+            'fqdn' => 'priority.example.test',
+            'priority' => 100,
+            'is_available' => true,
+        ]);
+
+        $this->actingAs($this->admin())
+            ->post('http://account.zy4.test/admin/pterodactyl/node-priorities', [
+                'priorities' => [21 => 900],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('pterodactyl_nodes', [
+            'pterodactyl_id' => 21,
+            'priority' => 900,
+        ]);
+    }
+
     public function test_admin_cannot_assign_a_node_that_has_not_been_synced(): void
     {
         $this->actingAs($this->admin())

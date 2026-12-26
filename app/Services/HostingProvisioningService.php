@@ -116,12 +116,34 @@ class HostingProvisioningService
                 $snapshot = $this->snapshotFor($legacyProduct);
                 $locked->forceFill(['product_snapshot' => $snapshot])->save();
             }
-            $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
-            if ($allowedNodeIds === []) {
-                return null;
-            }
 
-            $allocation = $this->selectAllocation($allowedNodeIds);
+            if ($locked->allocation_id) {
+                // Explicit admin assignment may override the product's Node allowlist.
+                $reservedIds = HostingOrder::query()
+                    ->where('id', '!=', $locked->id)
+                    ->whereNotNull('allocation_id')
+                    ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
+                    ->select('allocation_id');
+
+                $allocation = PterodactylAllocation::query()
+                    ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
+                    ->where('pterodactyl_allocations.pterodactyl_id', $locked->allocation_id)
+                    ->where('pterodactyl_allocations.is_available', true)
+                    ->where('pterodactyl_allocations.is_assigned', false)
+                    ->where('pterodactyl_nodes.is_available', true)
+                    ->where('pterodactyl_nodes.maintenance_mode', false)
+                    ->whereNotIn('pterodactyl_allocations.pterodactyl_id', $reservedIds)
+                    ->select('pterodactyl_allocations.*')
+                    ->lockForUpdate()
+                    ->first();
+            } else {
+                $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
+                if ($allowedNodeIds === []) {
+                    return null;
+                }
+
+                $allocation = $this->selectAllocation($allowedNodeIds);
+            }
 
             if (! $allocation) {
                 return null;
@@ -293,7 +315,7 @@ class HostingProvisioningService
         $orders = HostingOrder::query()
             ->with(['allocation', 'product'])
             ->whereNotNull('allocation_id')
-            ->whereIn('status', ['provisioning', 'active', 'suspended'])
+            ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
             ->get();
 
         foreach ($orders as $existingOrder) {
@@ -309,13 +331,21 @@ class HostingProvisioningService
                 + (int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0);
         }
 
-        $orderedNodes = $nodes->sortBy(function (PterodactylNode $node) use ($loads): float {
-            $usedMemory = (int) ($loads[$node->pterodactyl_id]['memory'] ?? 0);
-            $usedDisk = (int) ($loads[$node->pterodactyl_id]['disk'] ?? 0);
-            $memoryRatio = $node->memory_mb > 0 ? $usedMemory / $node->memory_mb : 0;
-            $diskRatio = $node->disk_mb > 0 ? $usedDisk / $node->disk_mb : 0;
+        $orderedNodes = $nodes->sort(function (PterodactylNode $left, PterodactylNode $right) use ($loads): int {
+            $leftMemory = (int) ($loads[$left->pterodactyl_id]['memory'] ?? 0);
+            $leftDisk = (int) ($loads[$left->pterodactyl_id]['disk'] ?? 0);
+            $rightMemory = (int) ($loads[$right->pterodactyl_id]['memory'] ?? 0);
+            $rightDisk = (int) ($loads[$right->pterodactyl_id]['disk'] ?? 0);
+            $leftRatio = max(
+                $left->memory_mb > 0 ? $leftMemory / $left->memory_mb : 0,
+                $left->disk_mb > 0 ? $leftDisk / $left->disk_mb : 0
+            );
+            $rightRatio = max(
+                $right->memory_mb > 0 ? $rightMemory / $right->memory_mb : 0,
+                $right->disk_mb > 0 ? $rightDisk / $right->disk_mb : 0
+            );
 
-            return max($memoryRatio, $diskRatio);
+            return ($leftRatio <=> $rightRatio) ?: ((int) $right->priority <=> (int) $left->priority);
         });
 
         foreach ($orderedNodes as $node) {
