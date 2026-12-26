@@ -382,8 +382,10 @@ if [[ -d "$APP_DIR" ]]; then
 fi
 mv "$STAGE_DIR" "$APP_DIR"
 APP_DEPLOYED=1
-chown -R www-data:www-data "$APP_DIR"
+chown -R root:www-data "$APP_DIR"
 find "$APP_DIR" -type d -exec chmod 755 {} \;
+find "$APP_DIR" -type f -exec chmod 644 {} \;
+chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"
 chmod 640 "$APP_DIR/.env"
 find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750 {} \;
 find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640 {} \;
