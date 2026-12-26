@@ -216,6 +216,69 @@ class HostingProvisioningTest extends TestCase
         });
     }
 
+    public function test_checkout_prefers_node_with_higher_admin_priority_when_capacity_is_equal(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 11]]);
+        PterodactylNode::create([
+            'pterodactyl_id' => 11,
+            'name' => 'Preferred Node',
+            'fqdn' => 'preferred.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'priority' => 500,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 322,
+            'node_pterodactyl_id' => 11,
+            'ip' => '192.0.2.11',
+            'port' => 25566,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $this->fakeSuccessfulPterodactylApi();
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Priority Server');
+
+        $this->assertSame(322, $order->allocation_id);
+        $this->assertSame('active', $order->status);
+    }
+
+    public function test_queue_worker_honors_admin_selected_allocation_outside_product_allowlist(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylAllocation::query()->delete();
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Manual Queue Server');
+        $this->assertSame('queued', $order->status);
+
+        PterodactylNode::create([
+            'pterodactyl_id' => 20,
+            'name' => 'Admin Override Node',
+            'fqdn' => 'node20.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 323,
+            'node_pterodactyl_id' => 20,
+            'ip' => '192.0.2.20',
+            'port' => 25567,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $order->forceFill(['allocation_id' => 323])->save();
+        $this->fakeSuccessfulPterodactylApi();
+
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+
+        $this->assertSame('active', $processed?->status);
+        $this->assertSame(323, $processed?->allocation_id);
+    }
+
     public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
     {
         [$user, $product] = $this->fixture();
