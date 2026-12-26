@@ -10,7 +10,7 @@
 <tr><td>@if($isDir)<a href="{{ route('servers.files',$order) }}?directory={{ urlencode($fullPath) }}">📁 {{ $name }}</a>@else{{ $name }}@endif</td><td>{{ $isDir?'Folder':'File' }}</td><td>{{ number_format(($attr['size']??0)/1024,1) }} KB</td><td>
 @if(!$isDir && ($attr['is_editable']??false))<a href="{{ route('servers.files.edit',$order) }}?file={{ urlencode($fullPath) }}">Edit</a> · @endif
 @if(!$isDir)<a href="{{ route('servers.files.download',$order) }}?file={{ urlencode($fullPath) }}">Download</a> · @endif
-<form class="inline" method="post" action="{{ route('servers.files.delete',$order) }}" onsubmit="return confirm('Hapus file/folder ini?')">@csrf<input type="hidden" name="directory" value="{{ $directory }}"><input type="hidden" name="file" value="{{ $name }}"><button class="btn" type="submit">Hapus</button></form>
+<form class="inline" method="post" action="{{ route('servers.files.rename',$order) }}">@csrf<input type="hidden" name="directory" value="{{ $directory }}"><input type="hidden" name="from" value="{{ $name }}"><input type="text" name="to" maxlength="255" placeholder="Nama baru" required style="width:110px"><button class="btn" type="submit">Rename</button></form> <form class="inline" method="post" action="{{ route('servers.files.delete',$order) }}" onsubmit="return confirm('Hapus file/folder ini?')">@csrf<input type="hidden" name="directory" value="{{ $directory }}"><input type="hidden" name="file" value="{{ $name }}"><button class="btn" type="submit">Hapus</button></form>
 </td></tr>
 @empty<tr><td colspan="4" class="muted">Direktori kosong.</td></tr>@endforelse
 </tbody></table></section></main></body></html>
