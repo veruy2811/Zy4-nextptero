@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 027
 IFS=$'\n\t'
 
 # ZY4 NextPtero remote installer.
