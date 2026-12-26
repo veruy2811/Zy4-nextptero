@@ -183,6 +183,32 @@ class HostingProvisioningTest extends TestCase
         ]);
     }
 
+    public function test_checkout_queues_order_when_allocation_is_unavailable_then_processes_it(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylAllocation::query()->delete();
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Queued Survival');
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 322,
+            'node_pterodactyl_id' => 10,
+            'ip' => '192.0.2.10',
+            'port' => 25566,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $this->fakeSuccessfulPterodactylApi();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+
+        $this->assertSame('active', $processed?->status);
+        $this->assertSame(322, $processed?->allocation_id);
+        $this->assertSame(900, $processed?->pterodactyl_server_id);
+    }
+
     public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
     {
         [$user, $product] = $this->fixture();
