@@ -114,6 +114,7 @@ class PterodactylClientControlTest extends TestCase
             'email' => 'other-client-api@example.test',
             'password' => 'password',
         ]);
+        $other->forceFill(['email_verified_at' => now()])->save();
         $order = $this->order($owner);
 
         $this->actingAs($other)
