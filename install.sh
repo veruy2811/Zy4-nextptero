@@ -70,6 +70,8 @@ command -v php >/dev/null 2>&1 || die "PHP belum terpasang."
 php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") ? 0 : 1);' || die "ZY4 membutuhkan PHP 8.2 atau lebih baru."
 command -v mysql >/dev/null 2>&1 || die "MySQL/MariaDB client tidak ditemukan."
 command -v composer >/dev/null 2>&1 || die "Composer tidak ditemukan."
+FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print -quit 2>/dev/null || true)"
+[[ -n "$FPM_SOCKET" ]] || die "PHP-FPM socket tidak ditemukan di /run/php."
 
 PTERO_VERSION="$(php -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "unknown";' 2>/dev/null || true)"
 say "Pterodactyl ditemukan di $PTERO_DIR (versi: ${PTERO_VERSION:-unknown})."
@@ -122,17 +124,23 @@ if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Pas
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S).tar.gz"
+BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_PATH"
+chmod 700 "$BACKUP_PATH"
 if [[ -d "$APP_DIR" ]]; then
   say "Backup aplikasi lama..."
-  tar -czf "$BACKUP_PATH" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
+  tar -czf "$BACKUP_PATH/application.tar.gz" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
+  OLD_DB_NAME="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || true)"
+  if [[ -n "$OLD_DB_NAME" && "$OLD_DB_NAME" =~ ^[a-zA-Z0-9_]+$ ]]; then
+    mysqldump --single-transaction --routines --triggers "$OLD_DB_NAME" > "$BACKUP_PATH/database.sql" || die "Backup database lama gagal; update dibatalkan."
+  fi
 fi
 
 say "Menyiapkan MySQL database dan user..."
-mysql -e "CREATE DATABASE IF NOT EXISTS `$DB_NAME` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 mysql -e "CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
 mysql -e "ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
-mysql -e "GRANT ALL PRIVILEGES ON `$DB_NAME`.* TO '$DB_USER'@'localhost'; FLUSH PRIVILEGES;"
+mysql -e "GRANT ALL PRIVILEGES ON $DB_NAME.* TO '$DB_USER'@'localhost'; FLUSH PRIVILEGES;"
 
 say "Memasang source ke $APP_DIR..."
 STAGE_DIR="/var/www/.zy4-nextptero-stage.$$"
@@ -149,33 +157,42 @@ else
   cp "$STAGE_DIR/.env.example" "$STAGE_DIR/.env"
 fi
 
+# Preserve custom integration keys/settings on updates; only managed keys are changed.
+set_env() {
+  local key="$1" value="$2" file="$STAGE_DIR/.env"
+  if grep -q "^${key}=" "$file"; then
+    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$file"
+  fi
+}
+set_env APP_NAME '"ZY4 Hosting"'
+set_env APP_ENV production
+set_env APP_DEBUG false
+set_env APP_URL "https://$LANDING_DOMAIN"
+set_env LANDING_DOMAIN "$LANDING_DOMAIN"
+set_env PANEL_DOMAIN "$PANEL_DOMAIN"
+set_env APP_LOCALE id
+set_env APP_FALLBACK_LOCALE en
+set_env APP_MAINTENANCE_DRIVER file
+set_env LOG_CHANNEL stack
+set_env LOG_LEVEL warning
+set_env DB_CONNECTION mysql
+set_env DB_HOST 127.0.0.1
+set_env DB_PORT 3306
+set_env DB_DATABASE "$DB_NAME"
+set_env DB_USERNAME "$DB_USER"
+set_env DB_PASSWORD "$DB_PASSWORD"
+set_env SESSION_DRIVER file
+set_env SESSION_LIFETIME 120
+set_env SESSION_ENCRYPT true
+set_env CACHE_STORE file
+set_env QUEUE_CONNECTION database
 APP_KEY="$(grep '^APP_KEY=' "$STAGE_DIR/.env" | head -n1 | cut -d= -f2- || true)"
-if [[ -z "$APP_KEY" ]]; then APP_KEY="base64:$(openssl rand -base64 32)"; fi
-cat > "$STAGE_DIR/.env" <<EOF
-APP_NAME="ZY4 Hosting"
-APP_ENV=production
-APP_KEY=$APP_KEY
-APP_DEBUG=false
-APP_URL=https://$LANDING_DOMAIN
-LANDING_DOMAIN=$LANDING_DOMAIN
-PANEL_DOMAIN=$PANEL_DOMAIN
-APP_LOCALE=id
-APP_FALLBACK_LOCALE=en
-APP_MAINTENANCE_DRIVER=file
-LOG_CHANNEL=stack
-LOG_LEVEL=warning
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=$DB_NAME
-DB_USERNAME=$DB_USER
-DB_PASSWORD="$DB_PASSWORD"
-SESSION_DRIVER=file
-SESSION_LIFETIME=120
-SESSION_ENCRYPT=true
-CACHE_STORE=file
-QUEUE_CONNECTION=database
-EOF
+if [[ -z "$APP_KEY" ]]; then
+  APP_KEY="base64:$(openssl rand -base64 32)"
+  set_env APP_KEY "$APP_KEY"
+fi
 
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
 composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
@@ -231,9 +248,6 @@ EOF
   ln -sfn "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_ENABLED/zy4-nextptero-$item.conf"
 done
 
-# Resolve the active PHP-FPM socket instead of assuming a versioned path.
-FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print -quit 2>/dev/null || true)"
-[[ -n "$FPM_SOCKET" ]] || die "PHP-FPM socket tidak ditemukan di /run/php."
 for item in landing panel; do
   sed -i "s#unix:/run/php/php-fpm.sock#unix:$FPM_SOCKET#" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
 done
