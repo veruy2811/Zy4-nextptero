@@ -6,6 +6,7 @@ use App\Models\Setting;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class PterodactylApi
@@ -60,6 +61,60 @@ class PterodactylApi
     public function nodes(): array
     {
         return $this->getAllData('nodes');
+    }
+
+    public function allocations(int $nodeId): array
+    {
+        return $this->getAllData('nodes/'.$nodeId.'/allocations');
+    }
+
+    public function findOrCreateUser(string $name, string $email): int
+    {
+        $existing = $this->request()->get('users', [
+            'filter[email]' => $email,
+            'per_page' => 1,
+        ])->throw()->json('data', []);
+
+        if (is_array($existing) && isset($existing[0]['attributes']['id'])) {
+            return (int) $existing[0]['attributes']['id'];
+        }
+
+        $parts = preg_split('/\s+/', trim($name), 2) ?: [];
+        $firstName = $parts[0] ?: 'Customer';
+        $lastName = $parts[1] ?? 'ZY4';
+        $username = 'zy4'.Str::lower(Str::random(12));
+
+        $created = $this->request()->post('users', [
+            'email' => $email,
+            'username' => $username,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'password' => Str::random(48),
+            'root_admin' => false,
+            'language' => 'en',
+        ])->throw()->json('attributes');
+
+        $id = (int) ($created['id'] ?? 0);
+        if ($id < 1) {
+            throw new RuntimeException('Pterodactyl tidak mengembalikan ID user yang valid.');
+        }
+
+        return $id;
+    }
+
+    public function createServer(array $payload): array
+    {
+        $attributes = $this->request()->post('servers', $payload)->throw()->json('attributes');
+        if (! is_array($attributes) || empty($attributes['id']) || empty($attributes['identifier'])) {
+            throw new RuntimeException('Pterodactyl tidak mengembalikan identitas server yang valid.');
+        }
+
+        return $attributes;
+    }
+
+    public function deleteServer(int $serverId): void
+    {
+        $this->request()->delete('servers/'.$serverId)->throw();
     }
 
     public function nests(): array
