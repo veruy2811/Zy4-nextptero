@@ -249,7 +249,7 @@ read -r -p "Alamat pengirim email [$MAIL_FROM_DEFAULT]: " input; MAIL_FROM_ADDRE
 [[ "$MAIL_FROM_ADDRESS" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "Alamat pengirim email tidak valid."
 read -r -p "Nama pengirim email [$MAIL_FROM_NAME_DEFAULT]: " input; MAIL_FROM_NAME="${input:-$MAIL_FROM_NAME_DEFAULT}"
 [[ -n "$MAIL_HOST" && "$MAIL_HOST" != *[[:space:]]* ]] || die "SMTP host tidak valid."
-[[ "$MAIL_HOST" != *
+[[ "$MAIL_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "SMTP host tidak valid."
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
