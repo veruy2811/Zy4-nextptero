@@ -28,6 +28,13 @@ OLD_DIR=""
 STAGE_DIR=""
 NGINX_BACKUP=""
 NGINX_TOUCHED=0
+APP_DEPLOYED=0
+DB_TOUCHED=0
+DB_EXISTED=0
+DB_BACKUP_NAME=""
+CRON_TOUCHED=0
+CRON_EXISTED=0
+CRON_FILE="/etc/cron.d/zy4-nextptero"
 
 say(){ printf '\n\033[1;36m[ZY4]\033[0m %s\n' "$*"; }
 warn(){ printf '\n\033[1;33m[WARN]\033[0m %s\n' "$*" >&2; }
@@ -41,13 +48,28 @@ cleanup(){
   local status=$?
   if [[ "$status" -ne 0 ]]; then
     warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
-    if [[ -n "$BACKUP_PATH" && -f "$BACKUP_PATH/database.sql" && -n "$DB_NAME" ]]; then
-      mysql "$DB_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
+    if [[ "$DB_TOUCHED" -eq 1 ]]; then
+      if [[ "$DB_EXISTED" -eq 1 && -f "$BACKUP_PATH/database.sql" && -n "$DB_BACKUP_NAME" ]]; then
+        mysql "$DB_BACKUP_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
+      elif [[ "$DB_EXISTED" -eq 0 && -n "$DB_NAME" ]]; then
+        mysql -e "DROP DATABASE IF EXISTS \`$DB_NAME\`;" || warn "Database baru gagal dibersihkan saat rollback."
+      fi
     fi
     if [[ -n "$OLD_DIR" && -d "$OLD_DIR" ]]; then
       rm -rf "$APP_DIR"
       mv "$OLD_DIR" "$APP_DIR"
       warn "Source aplikasi lama dipulihkan."
+    elif [[ "$APP_DEPLOYED" -eq 1 ]]; then
+      rm -rf "$APP_DIR"
+      warn "Source aplikasi baru dibersihkan saat rollback."
+    fi
+    if [[ "$CRON_TOUCHED" -eq 1 ]]; then
+      if [[ "$CRON_EXISTED" -eq 1 && -f "$BACKUP_PATH/cron.zy4-nextptero" ]]; then
+        cp "$BACKUP_PATH/cron.zy4-nextptero" "$CRON_FILE"
+      else
+        rm -f "$CRON_FILE"
+      fi
+      command -v systemctl >/dev/null 2>&1 && systemctl reload cron >/dev/null 2>&1 || true
     fi
     if [[ -n "$NGINX_BACKUP" && -d "$NGINX_BACKUP" ]]; then
       for item in landing account; do
@@ -87,7 +109,7 @@ grep -q '"name"[[:space:]]*:[[:space:]]*"pterodactyl/panel"' "$PTERO_DIR/compose
 . /etc/os-release
 case "${ID:-}" in ubuntu|debian) ;; *) die "Installer saat ini mendukung Ubuntu/Debian. OS terdeteksi: ${PRETTY_NAME:-unknown}";; esac
 
-for c in curl tar awk grep sed openssl; do need "$c"; done
+for c in curl tar awk grep sed openssl mysqldump getent; do need "$c"; done
 [[ -d "$NGINX_AVAILABLE" && -d "$NGINX_ENABLED" ]] || die "Nginx belum terpasang atau layout sites-available/sites-enabled tidak ditemukan."
 command -v nginx >/dev/null 2>&1 || die "Nginx belum terpasang."
 command -v php >/dev/null 2>&1 || die "PHP belum terpasang."
@@ -176,13 +198,19 @@ chmod 700 "$BACKUP_PATH"
 if [[ -d "$APP_DIR" ]]; then
   say "Backup aplikasi lama..."
   tar -czf "$BACKUP_PATH/application.tar.gz" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
-  OLD_DB_NAME="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || true)"
-  if [[ -n "$OLD_DB_NAME" && "$OLD_DB_NAME" =~ ^[a-zA-Z0-9_]+$ ]]; then
-    mysqldump --single-transaction --routines --triggers "$OLD_DB_NAME" > "$BACKUP_PATH/database.sql" || die "Backup database lama gagal; update dibatalkan."
-  fi
+fi
+
+say "Memeriksa dan membackup database target..."
+DB_BACKUP_NAME="$DB_NAME"
+if mysql -Nse "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME='$DB_NAME'" | grep -Fxq "$DB_NAME"; then
+  DB_EXISTED=1
+  mysqldump --single-transaction --routines --triggers "$DB_NAME" > "$BACKUP_PATH/database.sql" || die "Backup database target gagal; instalasi dibatalkan."
+else
+  DB_EXISTED=0
 fi
 
 say "Menyiapkan MySQL database dan user..."
+DB_TOUCHED=1
 mysql -e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 mysql -e "CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
 mysql -e "ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
@@ -252,6 +280,7 @@ if [[ -d "$APP_DIR" ]]; then
   mv "$APP_DIR" "$OLD_DIR"
 fi
 mv "$STAGE_DIR" "$APP_DIR"
+APP_DEPLOYED=1
 chown -R www-data:www-data "$APP_DIR"
 find "$APP_DIR" -type d -exec chmod 755 {} \;
 find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 775 {} \;
@@ -316,6 +345,24 @@ read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot renew --dry-run || die "Uji pembaruan SSL gagal."
 
+say "Menyiapkan scheduler Laravel..."
+if ! command -v cron >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y cron
+fi
+if [[ -f "$CRON_FILE" ]]; then
+  cp -a "$CRON_FILE" "$BACKUP_PATH/cron.zy4-nextptero"
+  CRON_EXISTED=1
+else
+  CRON_EXISTED=0
+fi
+CRON_TOUCHED=1
+cat > "$CRON_FILE" <<EOF
+* * * * * www-data cd $APP_DIR && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
+EOF
+chmod 644 "$CRON_FILE"
+systemctl enable --now cron
+
 say "Pemeriksaan akhir..."
 nginx -t
 systemctl reload nginx
@@ -330,4 +377,6 @@ say "Dashboard custom: https://$ACCOUNT_DOMAIN"
 say "Pterodactyl asli: https://$PTERODACTYL_DOMAIN (vhost tidak diubah)."
 say "Pterodactyl asli tetap berada di $PTERO_DIR."
 say "Backup (jika update): ${BACKUP_PATH:-tidak ada instalasi lama}."
+say "Scheduler Laravel aktif melalui /etc/cron.d/zy4-nextptero."
 say "Catatan: pastikan release ini telah melewati CI dan QA sebelum digunakan di production."
+if [[ -n "$OLD_DIR" && -d "$OLD_DIR" ]]; then rm -rf "$OLD_DIR"; OLD_DIR=""; fi
