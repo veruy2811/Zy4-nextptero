@@ -31,7 +31,7 @@ class HostingRenewalService
         $renewal = DB::transaction(function () use ($user, $order, $idempotencyKey): HostingOrderRenewal {
             $existing = HostingOrderRenewal::query()->where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
-                if ($existing->order?->user_id !== $user->id) {
+                if ($existing->order?->user_id !== $user->id || $existing->hosting_order_id !== $order->id) {
                     throw ValidationException::withMessages(['renewal' => 'Token perpanjangan sudah digunakan.']);
                 }
 
