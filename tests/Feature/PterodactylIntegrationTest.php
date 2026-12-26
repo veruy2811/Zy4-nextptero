@@ -69,6 +69,19 @@ class PterodactylIntegrationTest extends TestCase
                 'data' => [],
                 'meta' => ['pagination' => ['total' => 0]],
             ], 200, ['X-Pterodactyl-Version' => '1.11.10']),
+            'panel.example.test/api/application/nodes/10/allocations*' => Http::response(['data' => [], 'meta' => ['pagination' => ['total' => 0]]]),
+            'panel.example.test/api/application/nodes*' => Http::response([
+                'data' => [['attributes' => ['id' => 10]]],
+                'meta' => ['pagination' => ['total' => 1]],
+            ]),
+            'panel.example.test/api/application/servers*' => Http::response([
+                'data' => [],
+                'meta' => ['pagination' => ['total' => 0]],
+            ]),
+            'panel.example.test/api/application/nests*' => Http::response([
+                'data' => [],
+                'meta' => ['pagination' => ['total' => 0]],
+            ]),
         ]);
 
         $this->actingAs($this->admin())
@@ -82,6 +95,28 @@ class PterodactylIntegrationTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer ptla_'.str_repeat('b', 40))
         );
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'pterodactyl.connection.tested']);
+    }
+
+    public function test_connection_fails_when_application_key_cannot_read_servers(): void
+    {
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('k', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/users*' => Http::response(['data' => [], 'meta' => ['pagination' => ['total' => 0]]]),
+            'panel.example.test/api/application/nodes*' => Http::response(['data' => [], 'meta' => ['pagination' => ['total' => 0]]]),
+            'panel.example.test/api/application/servers*' => Http::response(['errors' => [['detail' => 'Forbidden']]], 403),
+        ]);
+
+        $this->actingAs($this->admin())
+            ->post('http://account.zy4.test/admin/pterodactyl/test')
+            ->assertRedirect()
+            ->assertSessionHasErrors('connection');
+
+        $this->assertNull(Setting::value('pterodactyl_last_test'));
+        $this->assertDatabaseHas('admin_audit_logs', [
+            'action' => 'pterodactyl.connection.tested',
+        ]);
     }
 
     public function test_admin_can_sync_nests_and_eggs_with_environment_variables(): void
