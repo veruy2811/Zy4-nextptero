@@ -27,6 +27,6 @@ class CheckoutController extends Controller
         ], ['server_name.regex' => 'Nama server hanya boleh berisi huruf, angka, spasi, titik, kurung, underscore, dan tanda hubung.']);
 
         $order = $provisioning->purchase($request->user(), $product, $validated['server_name']);
-        return redirect()->route('orders.show', $order)->with('status', 'Server berhasil dibuat dan siap dikelola.');
+        return redirect()->route('orders.show', $order)->with('status', 'Pesanan berhasil dibuat dan menunggu admin memilih Node serta Allocation sebelum server diprovisioning.');
     }
 }

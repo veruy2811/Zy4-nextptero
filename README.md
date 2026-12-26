@@ -33,10 +33,10 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 - Existing Pterodactyl Application API connection and read-only connection test.
 - Synchronization of Eggs (including Egg variables), Nodes, Allocations, and external server resource reservations. The Application API key needs read access to the Servers endpoint.
 - Admin allowlist of Nodes per product.
-- Automatic Allocation selection from allowed Nodes; occupied allocations and Nodes in maintenance are excluded.
-- Capacity-aware placement checks remaining RAM and disk before provisioning, including reservations from servers created directly in Pterodactyl; Node priority breaks ties between similarly loaded Nodes. Product limits set to 0 (unlimited in Pterodactyl) reserve the Node's full configured capacity, and Nodes without positive RAM/disk capacity are not selected. External server usage is refreshed every five minutes and when an admin syncs Nodes.
-- Orders are charged once and queued when free capacity or Allocation is unavailable; a scheduled worker retries automatically.
-- Admins can manually assign an available Allocation to a queued order, with an audited override of the product Node allowlist.
+- Product Node allowlists define which Nodes an administrator may select for that product.
+- Customers are charged once and their orders enter a queue; the system never chooses a Node or Allocation automatically.
+- An administrator manually selects an available Allocation from the product's allowed Nodes. The scheduled worker provisions only after that explicit assignment.
+- Before provisioning, capacity checks validate remaining RAM and disk, including reservations from servers created directly in Pterodactyl. Products with unlimited RAM/disk reserve the Node's full configured capacity, and Nodes without positive RAM/disk capacity or a fresh external-usage snapshot are rejected. External server usage is refreshed every five minutes and when an admin syncs Nodes.
 - Automatic server provisioning using the configured Egg, limits, Docker image, startup command, and environment.
 - Admin order suspend/unsuspend controls and audit logs.
 

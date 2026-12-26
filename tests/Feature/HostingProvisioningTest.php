@@ -120,30 +120,17 @@ class HostingProvisioningTest extends TestCase
         });
     }
 
-    public function test_checkout_debits_wallet_and_provisions_on_an_allowed_node_allocation(): void
+    public function test_checkout_creates_queued_order_without_selecting_node_or_allocation(): void
     {
         [$user, $product] = $this->fixture();
-        $this->fakeSuccessfulPterodactylApi();
-
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'My Survival Server');
 
-        $this->assertSame('active', $order->status);
-        $this->assertSame(900, $order->pterodactyl_server_id);
-        $this->assertSame('srv900', $order->server_identifier);
-        $this->assertSame(321, $order->allocation_id);
-        $this->assertNotNull($order->expires_at);
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        $this->assertNull($order->pterodactyl_server_id);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 0]);
-
-        Http::assertSent(function ($request) {
-            if ($request->method() !== 'POST' || ! str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/servers')) {
-                return false;
-            }
-
-            return data_get($request->data(), 'allocation.default') === 321
-                && data_get($request->data(), 'egg') === 17
-                && data_get($request->data(), 'environment.SERVER_JARFILE') === 'paper.jar';
-        });
+        Http::assertNothingSent();
     }
 
     public function test_failed_provisioning_refunds_wallet_and_releases_allocation_and_stock(): void
@@ -172,8 +159,11 @@ class HostingProvisioningTest extends TestCase
             return Http::response([], 500);
         });
 
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Broken Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
         try {
-            app(HostingProvisioningService::class)->purchase($user, $product, 'Broken Server');
+            app(HostingProvisioningService::class)->processQueuedOrder($order);
             $this->fail('Expected provisioning to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('provisioning', $exception->errors());
@@ -225,6 +215,8 @@ class HostingProvisioningTest extends TestCase
         });
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Recovered Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $order = app(HostingProvisioningService::class)->processQueuedOrder($order);
 
         $this->assertSame('active', $order->status);
         $this->assertSame(901, $order->pterodactyl_server_id);
@@ -263,8 +255,11 @@ class HostingProvisioningTest extends TestCase
             return Http::response([], 500);
         });
 
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Delayed Visibility Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
         try {
-            app(HostingProvisioningService::class)->purchase($user, $product, 'Delayed Visibility Server');
+            app(HostingProvisioningService::class)->processQueuedOrder($order);
             $this->fail('Expected ambiguous provisioning to require delayed recovery.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('provisioning', $exception->errors());
@@ -307,8 +302,11 @@ class HostingProvisioningTest extends TestCase
             return Http::response([], 500);
         });
 
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Uncertain Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
         try {
-            app(HostingProvisioningService::class)->purchase($user, $product, 'Uncertain Server');
+            app(HostingProvisioningService::class)->processQueuedOrder($order);
             $this->fail('Expected reconciliation to be required.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('provisioning', $exception->errors());
@@ -326,40 +324,20 @@ class HostingProvisioningTest extends TestCase
         ]);
     }
 
-    public function test_checkout_queues_order_when_allocation_is_unavailable_then_processes_it(): void
+    public function test_queue_worker_does_not_auto_select_an_available_allocation(): void
     {
         [$user, $product] = $this->fixture();
-        PterodactylAllocation::query()->delete();
-
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Queued Survival');
+
         $this->assertSame('queued', $order->status);
         $this->assertNull($order->allocation_id);
-        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
-
-        $product->update(['ram_mb' => 8192, 'allowed_node_ids' => [999], 'is_active' => false]);
-        PterodactylAllocation::create([
-            'pterodactyl_id' => 322,
-            'node_pterodactyl_id' => 10,
-            'ip' => '192.0.2.10',
-            'port' => 25566,
-            'is_assigned' => false,
-            'is_available' => true,
-        ]);
-        $this->fakeSuccessfulPterodactylApi();
         $this->artisan('zy4:process-queued-orders')->assertExitCode(0);
-        $processed = $order->fresh();
-
-        $this->assertSame('active', $processed?->status);
-        $this->assertSame(322, $processed?->allocation_id);
-        $this->assertSame(900, $processed?->pterodactyl_server_id);
-        Http::assertSent(function ($request) {
-            return $request->method() === 'POST'
-                && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/servers')
-                && data_get($request->data(), 'limits.memory') === 2048;
-        });
+        $this->assertSame('queued', $order->fresh()?->status);
+        $this->assertNull($order->fresh()?->allocation_id);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_prefers_node_with_higher_admin_priority_when_capacity_is_equal(): void
+    public function test_checkout_does_not_auto_select_node_by_admin_priority(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['allowed_node_ids' => [10, 11]]);
@@ -382,24 +360,23 @@ class HostingProvisioningTest extends TestCase
             'is_assigned' => false,
             'is_available' => true,
         ]);
-        $this->fakeSuccessfulPterodactylApi();
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Priority Server');
 
-        $this->assertSame(322, $order->allocation_id);
-        $this->assertSame('active', $order->status);
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        Http::assertNothingSent();
     }
 
-    public function test_queue_worker_honors_admin_selected_allocation_outside_product_allowlist(): void
+    public function test_queue_worker_rejects_admin_allocation_outside_product_allowlist(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylAllocation::query()->delete();
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Manual Queue Server');
-        $this->assertSame('queued', $order->status);
 
         PterodactylNode::create([
             'pterodactyl_id' => 20,
-            'name' => 'Admin Override Node',
+            'name' => 'Disallowed Node',
             'fqdn' => 'node20.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
@@ -416,35 +393,32 @@ class HostingProvisioningTest extends TestCase
             'is_available' => true,
         ]);
         $order->forceFill(['allocation_id' => 323])->save();
-        $this->fakeSuccessfulPterodactylApi();
 
         $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('active', $processed?->status);
-        $this->assertSame(323, $processed?->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
+    public function test_checkout_waits_for_admin_selection_even_when_allowed_node_is_not_synced(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['allowed_node_ids' => [999]]);
 
-        try {
-            app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Not Allowed');
-            $this->fail('Expected allocation selection to reject the non-allowed node.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('allocation', $exception->errors());
-        }
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Not Yet Assigned');
 
-        $this->assertDatabaseCount('hosting_orders', 0);
-        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        $this->assertDatabaseHas('hosting_orders', ['id' => $order->id]);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        Http::assertNothingSent();
     }
 
-    public function test_allocator_prefers_node_with_more_free_ram_and_disk(): void
+    public function test_checkout_does_not_auto_place_based_on_node_capacity(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['allowed_node_ids' => [10, 20]]);
-
         PterodactylNode::create([
             'pterodactyl_id' => 20,
             'name' => 'Jakarta-02',
@@ -464,27 +438,12 @@ class HostingProvisioningTest extends TestCase
             'is_available' => true,
         ]);
 
-        HostingOrder::create([
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
-            'user_id' => $user->id,
-            'product_id' => $product->id,
-            'allocation_id' => 321,
-            'server_name' => 'Existing Heavy Server',
-            'amount' => 15000,
-            'billing_period' => 'monthly',
-            'status' => 'active',
-            'pterodactyl_server_id' => 899,
-            'server_identifier' => 'srv899',
-            'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
-            'expires_at' => now()->addMonth(),
-        ]);
-
-        $this->fakeSuccessfulPterodactylApi();
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Balanced Server');
 
-        $this->assertSame(422, $order->allocation_id);
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        Http::assertNothingSent();
     }
-
 
     public function test_checkout_rejects_unavailable_egg_before_debiting_wallet(): void
     {
@@ -504,12 +463,11 @@ class HostingProvisioningTest extends TestCase
     }
 
 
-    public function test_admin_node_priority_overrides_load_balance_order(): void
+    public function test_admin_node_priority_does_not_auto_assign_customer_orders(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['allowed_node_ids' => [10, 20]]);
         PterodactylNode::where('pterodactyl_id', 10)->update(['priority' => 900]);
-
         PterodactylNode::create([
             'pterodactyl_id' => 20,
             'name' => 'Jakarta-02',
@@ -537,43 +495,34 @@ class HostingProvisioningTest extends TestCase
             'is_assigned' => false,
             'is_available' => true,
         ]);
-        HostingOrder::create([
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
-            'user_id' => $user->id,
-            'product_id' => $product->id,
-            'allocation_id' => 321,
-            'server_name' => 'Existing Heavy Server',
-            'amount' => 15000,
-            'billing_period' => 'monthly',
-            'status' => 'active',
-            'pterodactyl_server_id' => 899,
-            'server_identifier' => 'srv899',
-            'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
-            'expires_at' => now()->addMonth(),
-        ]);
 
-        $this->fakeSuccessfulPterodactylApi();
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Priority Server');
 
-        $this->assertSame(323, $order->allocation_id);
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+        Http::assertNothingSent();
     }
 
-    public function test_order_is_queued_when_requested_resources_exceed_allowed_node_capacity(): void
+    public function test_manual_allocation_is_rejected_when_requested_resources_exceed_node_capacity(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['ram_mb' => 70000]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Oversized Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
-        $this->assertSame(70000, $order->product_snapshot['ram_mb']);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        $this->assertSame(70000, $order->fresh()->product_snapshot['ram_mb']);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        Http::assertNothingSent();
     }
 
-    public function test_manual_allocation_override_still_respects_node_resource_capacity(): void
+    public function test_manual_allocation_still_respects_node_resource_capacity(): void
     {
         [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 20]]);
         PterodactylAllocation::query()->delete();
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Manual Capacity Server');
 
@@ -605,29 +554,35 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame('queued', $order->fresh()->status);
     }
 
-    public function test_checkout_queues_when_external_pterodactyl_servers_consume_node_ram(): void
+    public function test_manual_allocation_is_rejected_when_external_servers_consume_node_ram(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update(['external_used_memory_mb' => 64000]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'External RAM Usage');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_queues_when_external_pterodactyl_servers_consume_node_disk(): void
+    public function test_manual_allocation_is_rejected_when_external_servers_consume_node_disk(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update(['external_used_disk_mb' => 995000]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'External Disk Usage');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_unlimited_product_resources_reserve_full_node_capacity(): void
+    public function test_manual_allocation_rejects_unlimited_product_that_reserves_full_node_capacity(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['ram_mb' => 0, 'disk_mb' => 0]);
@@ -637,12 +592,15 @@ class HostingProvisioningTest extends TestCase
         ]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Unlimited Package');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_queues_when_external_capacity_snapshot_is_stale(): void
+    public function test_manual_allocation_is_rejected_when_external_capacity_snapshot_is_stale(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update([
@@ -652,25 +610,32 @@ class HostingProvisioningTest extends TestCase
         ]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Stale Capacity Snapshot');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_nodes_without_known_ram_or_disk_capacity_are_not_selected(): void
+    public function test_manual_allocation_is_rejected_when_node_capacity_is_unknown(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update(['memory_mb' => 0]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Unknown Capacity Node');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_manual_allocation_override_rejects_unlimited_product_when_node_is_already_used(): void
+    public function test_manual_allocation_rejects_unlimited_product_when_node_is_already_used(): void
     {
         [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 20]]);
         PterodactylAllocation::query()->delete();
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Unlimited Manual Server');
 

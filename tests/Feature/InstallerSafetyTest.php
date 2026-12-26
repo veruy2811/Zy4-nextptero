@@ -68,4 +68,14 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640', $script);
     }
 
+    public function test_installer_escapes_database_identifiers_in_rollback_sql(): void
+    {
+        $script = file_get_contents(base_path('install.sh'));
+
+        $this->assertIsString($script);
+        $escapedBacktick = chr(92).'`';
+        $this->assertStringContainsString('DROP DATABASE IF EXISTS '.$escapedBacktick.'$DB_BACKUP_NAME'.$escapedBacktick, $script);
+        $this->assertStringContainsString('CREATE DATABASE '.$escapedBacktick.'$DB_BACKUP_NAME'.$escapedBacktick, $script);
+    }
+
 }

@@ -68,10 +68,17 @@ class HostingOrderController extends Controller
         $allocation = DB::transaction(function () use ($order, $data): PterodactylAllocation {
             $lockedOrder = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             abort_unless($lockedOrder->status === 'queued', 422, 'Hanya pesanan antrean yang dapat diberi Allocation manual.');
+            $snapshot = $lockedOrder->product_snapshot ?? [];
+            $allowedNodeIds = array_values(array_unique(array_map(
+                'intval',
+                $snapshot['allowed_node_ids'] ?? $lockedOrder->product?->allowed_node_ids ?? []
+            )));
+            abort_if($allowedNodeIds === [], 422, 'Produk belum memiliki Node yang diizinkan.');
 
             $selected = PterodactylAllocation::query()
                 ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
                 ->where('pterodactyl_allocations.pterodactyl_id', (int) $data['allocation_id'])
+                ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $allowedNodeIds)
                 ->where('pterodactyl_allocations.is_available', true)
                 ->where('pterodactyl_allocations.is_assigned', false)
                 ->where('pterodactyl_nodes.is_available', true)
@@ -92,14 +99,15 @@ class HostingOrderController extends Controller
             return $selected;
         }, 3);
 
+        $allowedNodeIds = array_values(array_unique(array_map(
+            'intval',
+            data_get($order->product_snapshot, 'allowed_node_ids', $order->product?->allowed_node_ids ?? [])
+        )));
+
         AdminAuditLog::record('hosting_order.allocation_manually_assigned', $order, [
             'allocation_id' => $allocation->pterodactyl_id,
             'node_id' => $allocation->node_pterodactyl_id,
-            'outside_product_allowlist' => ! in_array(
-                (int) $allocation->node_pterodactyl_id,
-                array_map('intval', $order->product?->allowed_node_ids ?? []),
-                true
-            ),
+            'outside_product_allowlist' => ! in_array((int) $allocation->node_pterodactyl_id, $allowedNodeIds, true),
         ]);
 
         $order->user?->notify(new \App\Notifications\AccountActivityNotification([
@@ -115,7 +123,13 @@ class HostingOrderController extends Controller
 
     public function show(HostingOrder $order): View
     {
+        $snapshot = $order->product_snapshot ?? [];
+        $allowedNodeIds = array_values(array_unique(array_map(
+            'intval',
+            $snapshot['allowed_node_ids'] ?? $order->product?->allowed_node_ids ?? []
+        )));
         $availableAllocations = PterodactylAllocation::query()
+            ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $allowedNodeIds)
             ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
             ->where('pterodactyl_allocations.is_available', true)
             ->where('pterodactyl_allocations.is_assigned', false)
