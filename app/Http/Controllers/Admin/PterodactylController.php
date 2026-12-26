@@ -153,6 +153,7 @@ class PterodactylController extends Controller
                     );
                 }
                 Setting::put('pterodactyl_nodes_last_sync', now()->toIso8601String());
+                Setting::put('pterodactyl_capacity_last_sync', now()->toIso8601String());
             });
 
             AdminAuditLog::record('pterodactyl.nodes.synced', null, ['nodes' => count($catalog)]);
