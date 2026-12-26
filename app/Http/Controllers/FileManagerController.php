@@ -21,13 +21,15 @@ class FileManagerController extends Controller
         $decoded = trim((string) $path);
 
         // Decode repeatedly so double-encoded traversal sequences cannot bypass checks.
-        for ($attempt = 0; $attempt < 5; $attempt++) {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
             $next = rawurldecode($decoded);
             if ($next === $decoded) {
                 break;
             }
             $decoded = $next;
         }
+
+        abort_if(rawurldecode($decoded) !== $decoded, 422, 'Path terlalu banyak dienkode.');
 
         abort_if(
             str_contains($decoded, "\0")

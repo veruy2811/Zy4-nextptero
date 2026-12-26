@@ -22,7 +22,7 @@ class PterodactylClientApi
         $parts = parse_url($url);
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         $host = strtolower((string) ($parts['host'] ?? ''));
-        if (! in_array($scheme, ['http', 'https'], true) || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
+        if ($scheme !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
             return false;
         }
 
