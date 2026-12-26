@@ -61,7 +61,7 @@ class QrisTopUpTest extends TestCase
         $this->assertSame(25000, $topup->amount);
         Storage::disk('local')->assertExists($topup->proof_path);
         $this->assertDatabaseMissing('wallets', ['user_id' => $customer->id]);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id, 'type' => \\App\\Notifications\\AccountActivityNotification::class]);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id, 'type' => \App\Notifications\AccountActivityNotification::class]);
 
         $this->actingAs($customer)->get('http://account.zy4.test/wallet/topups/'.$topup->id.'/proof')
             ->assertOk();
