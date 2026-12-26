@@ -35,6 +35,7 @@ NGINX_BACKUP=""
 NGINX_TOUCHED=0
 APP_DEPLOYED=0
 DB_TOUCHED=0
+DB_USER_CREATED=0
 DB_EXISTED=0
 DB_BACKUP_NAME=""
 CRON_TOUCHED=0
@@ -56,6 +57,9 @@ cleanup(){
   local status=$?
   if [[ "$status" -ne 0 ]]; then
     warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
+    if [[ "$DB_USER_CREATED" -eq 1 && -n "$DB_USER" ]]; then
+      mysql -e "DROP USER IF EXISTS '$DB_USER'@'localhost'; DROP USER IF EXISTS '$DB_USER'@'127.0.0.1'; FLUSH PRIVILEGES;" || warn "User database staging gagal dibersihkan saat rollback."
+    fi
     if [[ "$DB_TOUCHED" -eq 1 ]]; then
       if [[ "$DB_EXISTED" -eq 1 && -f "$BACKUP_PATH/database.sql" && -n "$DB_BACKUP_NAME" ]]; then
         mysql -e "DROP DATABASE IF EXISTS \`$DB_BACKUP_NAME\`; CREATE DATABASE \`$DB_BACKUP_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" && mysql "$DB_BACKUP_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
@@ -325,6 +329,7 @@ if [[ ! -f "$APP_DIR/.env" ]]; then
   [[ "$EXISTING_DB_USER_COUNT" == "0" ]] || die "User MySQL $DB_USER sudah ada. Pilih DB user lain agar kredensial layanan lain tidak tertimpa."
 fi
 DB_TOUCHED=1
+if [[ ! -f "$APP_DIR/.env" ]]; then DB_USER_CREATED=1; fi
 mysql -e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 mysql -e "CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
 mysql -e "ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
