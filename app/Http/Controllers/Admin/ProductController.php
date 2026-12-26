@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
 use App\Models\Product;
+use App\Models\PterodactylEgg;
 use App\Models\PterodactylNode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +26,7 @@ class ProductController extends Controller
 
     public function create(): View
     {
-        return view('admin.products.form', ['product' => new Product(), 'nodes' => PterodactylNode::query()->where('is_available', true)->where('maintenance_mode', false)->orderBy('name')->get()]);
+        return view('admin.products.form', ['product' => new Product(), 'nodes' => PterodactylNode::query()->where('is_available', true)->where('maintenance_mode', false)->orderBy('name')->get(), 'eggs' => PterodactylEgg::query()->where('is_available', true)->orderBy('nest_name')->orderBy('name')->get()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -92,7 +93,7 @@ class ProductController extends Controller
             'backup_limit' => ['required', 'integer', 'min:0', 'max:10000'],
             'database_limit' => ['required', 'integer', 'min:0', 'max:10000'],
             'allocation_limit' => ['required', 'integer', 'min:1', 'max:10000'],
-            'egg_uuid' => ['nullable', 'string', 'max:191'],
+            'egg_uuid' => ['nullable', 'string', 'max:191', Rule::exists('pterodactyl_eggs', 'uuid')->where('is_available', true)],
             'docker_image' => ['nullable', 'string', 'max:255'],
             'startup' => ['nullable', 'string', 'max:10000'],
             'environment_json' => ['nullable', 'string', 'max:20000'],
