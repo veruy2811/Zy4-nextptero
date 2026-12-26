@@ -17,7 +17,8 @@ class NotificationController extends Controller
             $origin = parse_url(url('/'));
             $sameOrigin = is_array($target)
                 && is_array($origin)
-                && ! isset($target['user'], $target['pass'])
+                && ! isset($target['user'])
+                && ! isset($target['pass'])
                 && strtolower((string) ($target['scheme'] ?? '')) === strtolower((string) ($origin['scheme'] ?? ''))
                 && strtolower((string) ($target['host'] ?? '')) === strtolower((string) ($origin['host'] ?? ''))
                 && (int) ($target['port'] ?? 0) === (int) ($origin['port'] ?? 0);
