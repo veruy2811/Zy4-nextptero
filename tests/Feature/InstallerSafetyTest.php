@@ -39,6 +39,8 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('SMTP encryption (tls/ssl)', $script);
         $this->assertStringContainsString('MAIL_PASSWORD', $script);
         $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
+        $this->assertStringContainsString('MAIL_PASSWORD_KEEP', $script);
+        $this->assertStringContainsString('set_env APP_NAME "ZY4 Hosting"', $script);
         $this->assertStringContainsString('preg_quote($key', $script);
         $this->assertStringContainsString('MAIL_SCHEME', $script);
         $this->assertStringContainsString('SMTP host', $script);

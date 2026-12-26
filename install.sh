@@ -211,12 +211,13 @@ fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
 [[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
 say "Meminta konfigurasi SMTP untuk verifikasi email dan reset password..."
-MAIL_HOST_DEFAULT="smtp.example.com"; MAIL_PORT_DEFAULT="587"; MAIL_USERNAME_DEFAULT=""; MAIL_PASSWORD_DEFAULT=""; MAIL_SCHEME_DEFAULT="smtp"; MAIL_FROM_DEFAULT="noreply@$ACCOUNT_DOMAIN"; MAIL_FROM_NAME_DEFAULT="ZY4 Hosting"
+MAIL_HOST_DEFAULT="smtp.example.com"; MAIL_PORT_DEFAULT="587"; MAIL_USERNAME_DEFAULT=""; MAIL_PASSWORD_DEFAULT=""; MAIL_PASSWORD_KEEP=0; MAIL_SCHEME_DEFAULT="smtp"; MAIL_FROM_DEFAULT="noreply@$ACCOUNT_DOMAIN"; MAIL_FROM_NAME_DEFAULT="ZY4 Hosting"
 if [[ -f "$APP_DIR/.env" ]]; then
   env_value() { local key="$1"; grep -m1 "^${key}=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
   MAIL_HOST_DEFAULT="$(env_value MAIL_HOST)"; MAIL_HOST_DEFAULT="${MAIL_HOST_DEFAULT:-smtp.example.com}"
   MAIL_PORT_DEFAULT="$(env_value MAIL_PORT)"; MAIL_PORT_DEFAULT="${MAIL_PORT_DEFAULT:-587}"
   MAIL_USERNAME_DEFAULT="$(env_value MAIL_USERNAME)"; MAIL_PASSWORD_DEFAULT="$(env_value MAIL_PASSWORD)"
+  [[ -z "$MAIL_PASSWORD_DEFAULT" ]] || MAIL_PASSWORD_KEEP=1
   MAIL_SCHEME_DEFAULT="$(env_value MAIL_SCHEME)"; MAIL_SCHEME_DEFAULT="${MAIL_SCHEME_DEFAULT:-smtp}"
   MAIL_FROM_DEFAULT="$(env_value MAIL_FROM_ADDRESS)"; MAIL_FROM_DEFAULT="${MAIL_FROM_DEFAULT:-noreply@$ACCOUNT_DOMAIN}"
   MAIL_FROM_NAME_DEFAULT="$(env_value MAIL_FROM_NAME)"; MAIL_FROM_NAME_DEFAULT="${MAIL_FROM_NAME_DEFAULT:-ZY4 Hosting}"
@@ -227,7 +228,8 @@ read -r -p "SMTP port [$MAIL_PORT_DEFAULT]: " input; MAIL_PORT="${input:-$MAIL_P
 read -r -p "SMTP encryption (tls/ssl) [${MAIL_SCHEME_DEFAULT}]: " input; MAIL_SCHEME="${input:-$MAIL_SCHEME_DEFAULT}"
 case "$MAIL_SCHEME" in tls|smtp) MAIL_SCHEME="smtp";; ssl|smtps) MAIL_SCHEME="smtps";; *) die "Enkripsi SMTP harus tls atau ssl.";; esac
 read -r -p "SMTP username [$MAIL_USERNAME_DEFAULT]: " input; MAIL_USERNAME="${input:-$MAIL_USERNAME_DEFAULT}"
-read -r -s -p "SMTP password (kosong = gunakan yang tersimpan): " input; printf '\n'; MAIL_PASSWORD="${input:-$MAIL_PASSWORD_DEFAULT}"
+read -r -s -p "SMTP password (kosong = gunakan yang tersimpan): " input; printf '\n'
+if [[ -n "$input" ]]; then MAIL_PASSWORD="$input"; MAIL_PASSWORD_KEEP=0; else MAIL_PASSWORD="$MAIL_PASSWORD_DEFAULT"; fi
 if [[ -z "$MAIL_USERNAME" && -n "$MAIL_PASSWORD" ]]; then die "SMTP password tidak boleh diisi tanpa username."; fi
 if [[ -n "$MAIL_USERNAME" && -z "$MAIL_PASSWORD" ]]; then die "SMTP password wajib diisi jika username digunakan."; fi
 read -r -p "Alamat pengirim email [$MAIL_FROM_DEFAULT]: " input; MAIL_FROM_ADDRESS="${input:-$MAIL_FROM_DEFAULT}"
@@ -323,7 +325,7 @@ set_env() {
     }
   ' "$file" "$key" "$value" || die "Gagal menyimpan konfigurasi $key."
 }
-set_env APP_NAME '"ZY4 Hosting"'
+set_env APP_NAME "ZY4 Hosting"
 set_env APP_ENV production
 set_env APP_DEBUG false
 set_env APP_URL "https://$ACCOUNT_DOMAIN"
@@ -351,7 +353,7 @@ set_env MAIL_SCHEME "$MAIL_SCHEME"
 set_env MAIL_HOST "$MAIL_HOST"
 set_env MAIL_PORT "$MAIL_PORT"
 set_env MAIL_USERNAME "$MAIL_USERNAME"
-set_env MAIL_PASSWORD "$MAIL_PASSWORD"
+if [[ "$MAIL_PASSWORD_KEEP" -eq 0 ]]; then set_env MAIL_PASSWORD "$MAIL_PASSWORD"; fi
 set_env MAIL_EHLO_DOMAIN "$ACCOUNT_DOMAIN"
 set_env MAIL_FROM_ADDRESS "$MAIL_FROM_ADDRESS"
 set_env MAIL_FROM_NAME "$MAIL_FROM_NAME"
