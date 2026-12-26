@@ -503,17 +503,20 @@ class HostingProvisioningTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_order_is_queued_when_requested_resources_exceed_allowed_node_capacity(): void
+    public function test_manual_allocation_is_rejected_when_requested_resources_exceed_node_capacity(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['ram_mb' => 70000]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Oversized Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
-        $this->assertSame(70000, $order->product_snapshot['ram_mb']);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        $this->assertSame(70000, $order->fresh()->product_snapshot['ram_mb']);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        Http::assertNothingSent();
     }
 
     public function test_manual_allocation_still_respects_node_resource_capacity(): void
@@ -551,29 +554,35 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame('queued', $order->fresh()->status);
     }
 
-    public function test_checkout_queues_when_external_pterodactyl_servers_consume_node_ram(): void
+    public function test_manual_allocation_is_rejected_when_external_servers_consume_node_ram(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update(['external_used_memory_mb' => 64000]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'External RAM Usage');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_queues_when_external_pterodactyl_servers_consume_node_disk(): void
+    public function test_manual_allocation_is_rejected_when_external_servers_consume_node_disk(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update(['external_used_disk_mb' => 995000]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'External Disk Usage');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_unlimited_product_resources_reserve_full_node_capacity(): void
+    public function test_manual_allocation_rejects_unlimited_product_that_reserves_full_node_capacity(): void
     {
         [$user, $product] = $this->fixture();
         $product->update(['ram_mb' => 0, 'disk_mb' => 0]);
@@ -583,12 +592,15 @@ class HostingProvisioningTest extends TestCase
         ]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Unlimited Package');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_queues_when_external_capacity_snapshot_is_stale(): void
+    public function test_manual_allocation_is_rejected_when_external_capacity_snapshot_is_stale(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update([
@@ -598,20 +610,26 @@ class HostingProvisioningTest extends TestCase
         ]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Stale Capacity Snapshot');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
-    public function test_nodes_without_known_ram_or_disk_capacity_are_not_selected(): void
+    public function test_manual_allocation_is_rejected_when_node_capacity_is_unknown(): void
     {
         [$user, $product] = $this->fixture();
         PterodactylNode::where('pterodactyl_id', 10)->update(['memory_mb' => 0]);
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Unknown Capacity Node');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
 
-        $this->assertSame('queued', $order->status);
-        $this->assertNull($order->allocation_id);
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+        Http::assertNothingSent();
     }
 
     public function test_manual_allocation_rejects_unlimited_product_when_node_is_already_used(): void
