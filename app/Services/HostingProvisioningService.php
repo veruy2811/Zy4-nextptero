@@ -291,7 +291,7 @@ class HostingProvisioningService
                         'external_id' => $order->uuid,
                     ]);
 
-                    $user->notify(new \\App\\Notifications\\AccountActivityNotification([
+                    $user->notify(new \App\Notifications\\AccountActivityNotification([
                         'title' => 'Server berhasil dibuat',
                         'message' => 'Server '.$order->server_name.' berhasil diverifikasi di Pterodactyl setelah koneksi terputus.',
                         'url' => route('orders.show', $order),
