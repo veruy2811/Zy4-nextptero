@@ -68,10 +68,17 @@ class HostingOrderController extends Controller
         $allocation = DB::transaction(function () use ($order, $data): PterodactylAllocation {
             $lockedOrder = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             abort_unless($lockedOrder->status === 'queued', 422, 'Hanya pesanan antrean yang dapat diberi Allocation manual.');
+            $snapshot = $lockedOrder->product_snapshot ?? [];
+            $allowedNodeIds = array_values(array_unique(array_map(
+                'intval',
+                $snapshot['allowed_node_ids'] ?? $lockedOrder->product?->allowed_node_ids ?? []
+            )));
+            abort_if($allowedNodeIds === [], 422, 'Produk belum memiliki Node yang diizinkan.');
 
             $selected = PterodactylAllocation::query()
                 ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
                 ->where('pterodactyl_allocations.pterodactyl_id', (int) $data['allocation_id'])
+                ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $allowedNodeIds)
                 ->where('pterodactyl_allocations.is_available', true)
                 ->where('pterodactyl_allocations.is_assigned', false)
                 ->where('pterodactyl_nodes.is_available', true)
@@ -115,7 +122,13 @@ class HostingOrderController extends Controller
 
     public function show(HostingOrder $order): View
     {
+        $snapshot = $order->product_snapshot ?? [];
+        $allowedNodeIds = array_values(array_unique(array_map(
+            'intval',
+            $snapshot['allowed_node_ids'] ?? $order->product?->allowed_node_ids ?? []
+        )));
         $availableAllocations = PterodactylAllocation::query()
+            ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $allowedNodeIds)
             ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
             ->where('pterodactyl_allocations.is_available', true)
             ->where('pterodactyl_allocations.is_assigned', false)
