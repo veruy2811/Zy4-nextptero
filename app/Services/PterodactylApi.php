@@ -89,7 +89,6 @@ class PterodactylApi
             'username' => $username,
             'first_name' => $firstName,
             'last_name' => $lastName,
-            'password' => Str::random(48),
             'root_admin' => false,
             'language' => 'en',
         ])->throw()->json('attributes');

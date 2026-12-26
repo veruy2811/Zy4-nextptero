@@ -10,6 +10,8 @@ use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\HostingOrderController;
+use App\Http\Controllers\ClientApiKeyController;
+use App\Http\Controllers\ServerControlController;
 use App\Http\Controllers\TopUpController;
 use Illuminate\Support\Facades\Route;
 
@@ -49,6 +51,14 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/orders/{order}', [HostingOrderController::class, 'show'])->name('orders.show');
             Route::post('/orders/{order}/renew', [HostingOrderController::class, 'renew'])->middleware('throttle:3,10')->name('orders.renew');
             Route::get('/servers', [HostingOrderController::class, 'servers'])->name('servers.index');
+            Route::get('/settings/pterodactyl-client', [ClientApiKeyController::class, 'show'])->name('client-api-key.show');
+            Route::put('/settings/pterodactyl-client', [ClientApiKeyController::class, 'update'])->middleware('throttle:5,10')->name('client-api-key.update');
+            Route::delete('/settings/pterodactyl-client', [ClientApiKeyController::class, 'destroy'])->name('client-api-key.destroy');
+            Route::get('/servers/{order}/console', [ServerControlController::class, 'console'])->name('servers.console');
+            Route::get('/servers/{order}/console/credentials', [ServerControlController::class, 'websocket'])->middleware('throttle:30,1')->name('servers.console.credentials');
+            Route::get('/servers/{order}/resources', [ServerControlController::class, 'resources'])->middleware('throttle:30,1')->name('servers.resources');
+            Route::post('/servers/{order}/power', [ServerControlController::class, 'power'])->middleware('throttle:10,1')->name('servers.power');
+            Route::post('/servers/{order}/command', [ServerControlController::class, 'command'])->middleware('throttle:30,1')->name('servers.command');
 
             Route::get('/wallet/topups', [TopUpController::class, 'index'])->name('topups.index');
             Route::get('/wallet/topups/create', [TopUpController::class, 'create'])->name('topups.create');
