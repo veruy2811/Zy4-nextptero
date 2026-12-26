@@ -161,4 +161,29 @@ class HostingRenewalTest extends TestCase
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
     }
 
+
+    public function test_recovery_never_refunds_after_a_prior_ambiguous_unsuspend_result(): void
+    {
+        [$user, $order] = $this->fixture('suspended');
+        Http::fake([
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::sequence()
+                ->push(['errors' => [['detail' => 'Upstream timeout after processing']]], 503)
+                ->push(['errors' => [['detail' => 'Retry rejected']]], 422),
+        ]);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('Expected ambiguous unsuspend result to require reconciliation.');
+        } catch (ValidationException) {
+            // The debit remains reserved until the remote state can be verified.
+        }
+
+        $this->assertSame(0, app(HostingRenewalService::class)->recoverPending());
+        $renewal = HostingOrderRenewal::query()->firstOrFail();
+
+        $this->assertSame('processing', $renewal->status);
+        $this->assertSame('suspended', $order->fresh()->status);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
 }
