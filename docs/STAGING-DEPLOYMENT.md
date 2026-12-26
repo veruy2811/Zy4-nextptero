@@ -24,6 +24,7 @@ Ikuti prasyarat pada `docs/PRODUCTION-ACCEPTANCE.md`, tetapi gunakan kredensial 
 - SMTP sandbox/test inbox; jangan gunakan kredensial SMTP produksi bila email uji dapat terkirim ke pelanggan.
 - QRIS/payment mode nonaktif atau simulasi; jangan lakukan transaksi uang sungguhan.
 - Backup VPS, database, dan konfigurasi Nginx sebelum deployment.
+- Jika update staging gagal setelah database disentuh, rollback mengosongkan schema target lalu memulihkannya dari dump sebelum update; tetap verifikasi tabel dan data hasil restore.
 
 ## Jalankan mode staging
 
