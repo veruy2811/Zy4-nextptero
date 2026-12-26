@@ -226,8 +226,8 @@ read -r -p "SMTP port [$MAIL_PORT_DEFAULT]: " input; MAIL_PORT="${input:-$MAIL_P
 [[ "$MAIL_PORT" =~ ^[0-9]{1,5}$ ]] && (( MAIL_PORT >= 1 && MAIL_PORT <= 65535 )) || die "Port SMTP harus angka 1-65535."
 read -r -p "SMTP encryption (tls/ssl) [${MAIL_SCHEME_DEFAULT}]: " input; MAIL_SCHEME="${input:-$MAIL_SCHEME_DEFAULT}"
 case "$MAIL_SCHEME" in tls|smtp) MAIL_SCHEME="smtp";; ssl|smtps) MAIL_SCHEME="smtps";; *) die "Enkripsi SMTP harus tls atau ssl.";; esac
-read -r -p "SMTP username (boleh kosong jika relay tanpa autentikasi): " MAIL_USERNAME
-read -r -s -p "SMTP password (boleh kosong jika relay tanpa autentikasi): " MAIL_PASSWORD; printf '\n'
+read -r -p "SMTP username [$MAIL_USERNAME_DEFAULT]: " input; MAIL_USERNAME="${input:-$MAIL_USERNAME_DEFAULT}"
+read -r -s -p "SMTP password (kosong = gunakan yang tersimpan): " input; printf '\n'; MAIL_PASSWORD="${input:-$MAIL_PASSWORD_DEFAULT}"
 if [[ -z "$MAIL_USERNAME" && -n "$MAIL_PASSWORD" ]]; then die "SMTP password tidak boleh diisi tanpa username."; fi
 if [[ -n "$MAIL_USERNAME" && -z "$MAIL_PASSWORD" ]]; then die "SMTP password wajib diisi jika username digunakan."; fi
 read -r -p "Alamat pengirim email [$MAIL_FROM_DEFAULT]: " input; MAIL_FROM_ADDRESS="${input:-$MAIL_FROM_DEFAULT}"
