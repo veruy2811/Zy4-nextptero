@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\User;
-use Illuminate\\Auth\\Notifications\\ResetPassword;
-use Illuminate\\Auth\\Notifications\\VerifyEmail;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Notification;
-use Illuminate\\Support\\Facades\\Password;
-use Illuminate\\Support\\Facades\\URL;
-use Tests\\TestCase;
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\URL;
+use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
 {

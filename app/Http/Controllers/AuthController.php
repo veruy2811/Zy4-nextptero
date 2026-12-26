@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\User;
-use Illuminate\\Cache\\RateLimiter;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Str;
-use Illuminate\\View\\View;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\User;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
