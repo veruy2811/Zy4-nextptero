@@ -143,6 +143,15 @@ class HostingProvisioningService
                     ->select('pterodactyl_allocations.*')
                     ->lockForUpdate()
                     ->first();
+
+                if ($allocation && ! $this->nodeHasCapacity(
+                    (int) $allocation->node_pterodactyl_id,
+                    $locked->id,
+                    (int) ($snapshot['ram_mb'] ?? 0),
+                    (int) ($snapshot['disk_mb'] ?? 0),
+                )) {
+                    $allocation = null;
+                }
             } else {
                 $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
                 if ($allowedNodeIds === []) {
@@ -312,6 +321,7 @@ class HostingProvisioningService
             ->whereIn('pterodactyl_id', $allowedNodeIds)
             ->where('is_available', true)
             ->where('maintenance_mode', false)
+            ->lockForUpdate()
             ->get();
 
         if ($nodes->isEmpty()) {
@@ -382,6 +392,42 @@ class HostingProvisioningService
         }
 
         return null;
+    }
+
+    private function nodeHasCapacity(int $nodeId, int $excludeOrderId, int $requiredMemoryMb, int $requiredDiskMb): bool
+    {
+        $node = PterodactylNode::query()
+            ->where('pterodactyl_id', $nodeId)
+            ->where('is_available', true)
+            ->where('maintenance_mode', false)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $node) {
+            return false;
+        }
+
+        $usedMemory = 0;
+        $usedDisk = 0;
+        $orders = HostingOrder::query()
+            ->with(['allocation', 'product'])
+            ->where('id', '!=', $excludeOrderId)
+            ->whereNotNull('allocation_id')
+            ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
+            ->get();
+
+        foreach ($orders as $existingOrder) {
+            if ((int) ($existingOrder->allocation?->node_pterodactyl_id ?? 0) !== $nodeId) {
+                continue;
+            }
+
+            $snapshot = $existingOrder->product_snapshot ?? [];
+            $usedMemory += (int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0);
+            $usedDisk += (int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0);
+        }
+
+        return ($node->memory_mb <= 0 || $usedMemory + $requiredMemoryMb <= $node->memory_mb)
+            && ($node->disk_mb <= 0 || $usedDisk + $requiredDiskMb <= $node->disk_mb);
     }
 
     private function snapshotFor(Product $product): array
