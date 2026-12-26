@@ -42,7 +42,6 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
         $this->assertStringContainsString('MAIL_PASSWORD_KEEP', $script);
         $this->assertStringContainsString('composer audit --working-dir=', $script);
-        $this->assertStringContainsString('--no-security-blocking', $script);
         $this->assertStringContainsString('set_env APP_NAME "ZY4 Hosting"', $script);
         $this->assertStringContainsString('preg_quote($key', $script);
         $this->assertStringContainsString('MAIL_SCHEME', $script);

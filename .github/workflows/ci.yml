@@ -31,7 +31,7 @@ jobs:
           composer --version
 
       - name: Install dependencies
-        run: composer update --no-interaction --prefer-dist --no-progress --no-security-blocking
+        run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Validate Composer manifest
         run: composer validate --no-check-publish

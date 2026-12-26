@@ -365,7 +365,7 @@ if [[ -z "$APP_KEY" ]]; then
 fi
 
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
-composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-security-blocking
+composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
 composer check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
 composer audit --working-dir="$STAGE_DIR"
 [[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
