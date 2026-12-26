@@ -65,11 +65,11 @@ sudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero
 - [ ] Sinkronisasi Node dan Allocation berhasil.
 - [ ] Produk dapat dikonfigurasi dari admin: harga, periode, resource, Egg, environment, stok, dan batas fitur.
 - [ ] Allowlist Node per produk dihormati.
-- [ ] Node maintenance, Node tidak tersedia, Allocation terpakai, dan kapasitas tidak diketahui tidak dipilih.
+- [ ] Node maintenance/tidak tersedia, Allocation terpakai, dan Node dengan kapasitas tidak diketahui tidak muncul sebagai pilihan manual admin.
 - [ ] Penggunaan RAM/disk server eksternal masuk dalam perhitungan kapasitas.
-- [ ] Snapshot kapasitas yang kedaluwarsa menyebabkan order antre, bukan provisioning dengan data lama.
-- [ ] Prioritas Node digunakan sesuai konfigurasi admin.
-- [ ] Allocation manual hanya dapat dipasang admin pada order antre dan dicatat di audit log.
+- [ ] Snapshot kapasitas yang kedaluwarsa membuat order tetap antre setelah penetapan Allocation; worker tidak boleh provisioning memakai data kapasitas lama.
+- [ ] Prioritas Node mengurutkan pilihan Node/Allocation yang ditampilkan kepada admin; prioritas tidak menjalankan auto-placement.
+- [ ] Admin hanya dapat menetapkan Allocation secara manual pada order antre, dari Node allowlist produk, dan tindakan tercatat di audit log.
 
 ## 6. Wallet, QRIS, checkout, dan provisioning
 
@@ -81,9 +81,10 @@ Gunakan saldo dan pembayaran uji; jangan menggunakan uang pelanggan sungguhan.
 - [ ] Persetujuan top-up berulang tidak menggandakan kredit wallet.
 - [ ] Ledger mencatat saldo sebelum/sesudah, nominal, referensi, dan idempotency key.
 - [ ] Checkout menolak saldo kurang dan tidak membuat order ganda.
-- [ ] Checkout berhasil mendebit wallet satu kali dan membuat server pada Node/Allocation yang diizinkan.
-- [ ] Jika kapasitas atau Allocation tidak tersedia, order masuk antrean dan tidak membuat server.
-- [ ] Worker dapat melanjutkan order saat kapasitas tersedia.
+- [ ] Checkout berhasil mendebit wallet satu kali dan membuat order antre tanpa memilih Node/Allocation serta tanpa mengirim permintaan create server ke Pterodactyl.
+- [ ] Order tetap antre sampai admin menetapkan Node dan Allocation secara manual dari allowlist produk.
+- [ ] Jika Allocation yang ditetapkan tidak lagi tersedia atau kapasitas Node tidak memenuhi syarat, worker membiarkan order tetap antre dan tidak membuat server; admin dapat menetapkan Allocation lain yang valid.
+- [ ] Setelah admin menetapkan Allocation yang valid dan kapasitas lolos pemeriksaan, worker melanjutkan provisioning server secara otomatis.
 - [ ] Kegagalan provisioning yang terkonfirmasi mengembalikan saldo dan stok.
 - [ ] Timeout ambigu tidak mengembalikan saldo sebelum status remote diverifikasi.
 - [ ] Recovery menemukan server berdasarkan external ID dan tidak membuat duplikat.
