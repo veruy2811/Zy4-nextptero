@@ -22,7 +22,8 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 ### Storefront and billing
 - Custom landing page and product catalog/detail pages.
 - Admin-configurable products, prices, billing terms, resource limits, Egg, Docker image, startup/environment, stock, and feature limits.
-- Customer registration, login, dashboard, order history, and server list.
+- Customer registration, login, dashboard, order history, server list, and profile settings.
+- Customer profile name/email changes, email re-verification, and password changes requiring the current password.
 - Wallet ledger with idempotent credits/debits and negative-balance protection.
 - Manual QRIS top-up: customer submits amount and payment proof; admin approves or rejects with a reason; wallet is credited only after approval.
 - Checkout debits wallet and creates an order with a unique external reference.
@@ -33,6 +34,9 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 - Synchronization of Eggs (including Egg variables), Nodes, and Allocations.
 - Admin allowlist of Nodes per product.
 - Automatic Allocation selection from allowed Nodes; occupied allocations and Nodes in maintenance are excluded.
+- Capacity-aware placement checks remaining RAM and disk before provisioning; Node priority breaks ties between similarly loaded Nodes.
+- Orders are charged once and queued when free capacity or Allocation is unavailable; a scheduled worker retries automatically.
+- Admins can manually assign an available Allocation to a queued order, with an audited override of the product Node allowlist.
 - Automatic server provisioning using the configured Egg, limits, Docker image, startup command, and environment.
 - Admin order suspend/unsuspend controls and audit logs.
 
@@ -50,14 +54,16 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 - Product management and Egg/Node configuration.
 - QRIS settings and top-up review.
 - Customer search/detail and wallet adjustment with ledger and audit.
-- Hosting order list/detail and suspend/unsuspend.
+- Hosting order list/detail, queued-order Allocation override, and suspend/unsuspend.
+- Admin dashboard counters for customers, queued orders, active servers, and pending QRIS reviews.
+- Per-Node allocation priority controls.
 - Admin audit records for sensitive operations.
 - Initial admin bootstrap command used by the installer; an existing admin is not duplicated.
 
 ## Requirements
 
 - Existing Pterodactyl 1.x installation at \`/var/www/pterodactyl\`.
-- PHP 8.2+, Composer 2, MySQL, Nginx, and Certbot.
+- PHP 8.2+, Composer 2, MySQL, Nginx, Certbot, and an SMTP relay for account verification/password reset.
 - The installer detects the existing Pterodactyl installation and blocks Pterodactyl 2.x.
 - Customer console/file/backup/database controls require a Client API key from the customer's Pterodactyl account. The email must match the ZY4 account email.
 
@@ -75,13 +81,15 @@ It can be run from any working directory. It downloads a versioned GitHub Releas
 
 The installer currently includes:
 - Three-domain validation and DNS checks.
+- Interactive SMTP configuration for email verification and password recovery.
 - Pterodactyl 1.x compatibility check.
-- MySQL setup and migration.
+- MySQL setup and migration, including localhost and 127.0.0.1 grants for the configured database host.
+- PHP-FPM and Nginx upload-size configuration with backup and rollback.
 - Backups of existing ZY4 files and target database.
 - Rollback of application, database, Nginx, and cron changes on failure.
 - Two separate ZY4 Nginx virtual hosts and separate Certbot issuance.
 - Initial admin creation if no admin exists.
-- Laravel scheduler cron entry for expiry and recovery commands.
+- Laravel scheduler cron entry for expiry, provisioning recovery, and queued-order processing.
 
 A successful GitHub Actions run does **not** prove that the installer works on a real server. Before opening the release gate, staging QA must verify DNS, Nginx, HTTPS, MySQL, PHP-FPM, admin bootstrap, Pterodactyl API calls, actual server creation, Client API console, file upload/download, backups, databases, renewal, expiry, backup restore, and rollback.
 
@@ -129,21 +137,26 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 ## Fitur yang sudah dibuat
 
 - Landing page custom, katalog, detail produk, dan dashboard customer/admin.
+- Pengaturan profil pelanggan: ubah nama/email, verifikasi ulang email, dan ubah password dengan verifikasi password saat ini.
 - Admin mengatur nama/harga produk, periode tagihan, resource, Egg, Docker image, startup/environment, stok, backup, database, dan batas fitur.
 - Sinkronisasi Egg beserta variabel, Node, dan Allocation Pterodactyl.
 - Admin memilih Node yang boleh dipakai tiap produk; Allocation dipilih otomatis dari Node yang diizinkan.
+- Penempatan server memperhitungkan sisa RAM dan disk; prioritas Node menjadi penentu saat kapasitas seimbang.
+- Pesanan masuk antrean otomatis jika Allocation atau kapasitas belum tersedia; worker mencoba kembali setiap menit.
+- Admin dapat menetapkan Allocation manual untuk pesanan antrean, termasuk override allowlist dengan audit log.
 - Checkout wallet, order, provisioning otomatis, refund jika gagal, dan recovery jika proses provisioning terhenti.
 - Top-up QRIS manual dengan bukti pembayaran, persetujuan/penolakan admin, alasan penolakan, ledger, dan audit.
 - Server pelanggan: start/stop/restart, statistik CPU/RAM/disk, console WebSocket, file manager upload/download/edit, backup, dan database.
 - Client API key pelanggan diverifikasi berdasarkan email Pterodactyl dan disimpan terenkripsi.
 - Renewal, suspend saat kedaluwarsa, dan notifikasi dalam aplikasi.
-- Admin: kelola produk, pelanggan, saldo wallet, top-up, pesanan, dan operasi suspend/unsuspend server.
-- Installer menyiapkan admin pertama jika belum ada, scheduler, backup, dan rollback.
+- Admin: kelola produk, pelanggan, saldo wallet, top-up, pesanan, prioritas Node, Allocation manual, dan operasi suspend/unsuspend server.
+- Dashboard admin menampilkan pelanggan, antrean, server aktif, dan top-up yang menunggu review.
+- Installer meminta konfigurasi SMTP, menyiapkan admin pertama jika belum ada, scheduler, backup, dan rollback.
 
 ## Persyaratan
 
 - Pterodactyl 1.x yang sudah terpasang di \`/var/www/pterodactyl\`.
-- PHP 8.2+, Composer 2, MySQL, Nginx, dan Certbot.
+- PHP 8.2+, Composer 2, MySQL, Nginx, Certbot, dan SMTP relay untuk verifikasi email/reset password.
 - Pterodactyl 2.x ditolak oleh pemeriksaan kompatibilitas installer.
 - Fitur console, file, backup, dan database pelanggan membutuhkan Client API key dari akun Pterodactyl pelanggan. Email akun harus sama dengan email ZY4.
 

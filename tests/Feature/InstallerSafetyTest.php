@@ -29,5 +29,9 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('client_max_body_size 132m;', $script);
         $this->assertStringContainsString('PHP_INI_TOUCHED', $script);
         $this->assertStringContainsString('php-fpm.ini', $script);
+        $this->assertStringContainsString('SMTP host', $script);
+        $this->assertStringContainsString('MAIL_HOST', $script);
+        $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
+        $this->assertStringContainsString('MAIL_PASSWORD', $script);
     }
 }
