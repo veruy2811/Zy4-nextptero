@@ -176,6 +176,17 @@ Artisan::command('zy4:recover-provisioning {--minutes=15 : Minimum age in minute
 
 Schedule::command('zy4:recover-provisioning')->everyFiveMinutes()->withoutOverlapping();
 
+Artisan::command('zy4:recover-renewals {--limit=20 : Maximum pending renewals to reconcile}', function (\App\Services\HostingRenewalService $renewals): int {
+    $limit = min(100, max(1, (int) $this->option('limit')));
+    $recovered = $renewals->recoverPending($limit);
+    $this->info($recovered.' renewal berhasil direkonsiliasi.');
+
+    return 0;
+})->purpose('Reconcile renewal requests with an ambiguous Pterodactyl unsuspend result.');
+
+Schedule::command('zy4:recover-renewals')->everyFiveMinutes()->withoutOverlapping();
+
+
 
 Artisan::command('zy4:process-queued-orders {--limit=20 : Maximum orders to process in one run}', function (\App\Services\HostingProvisioningService $provisioning): void {
     $limit = min(100, max(1, (int) $this->option('limit')));
