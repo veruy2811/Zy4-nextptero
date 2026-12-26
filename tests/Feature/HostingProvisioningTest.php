@@ -479,4 +479,65 @@ class HostingProvisioningTest extends TestCase
         $this->assertNull($order->allocation_id);
     }
 
+    public function test_unlimited_product_resources_reserve_full_node_capacity(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['ram_mb' => 0, 'disk_mb' => 0]);
+        PterodactylNode::where('pterodactyl_id', 10)->update([
+            'external_used_memory_mb' => 1,
+            'external_used_disk_mb' => 1,
+        ]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Unlimited Package');
+
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+    }
+
+    public function test_nodes_without_known_ram_or_disk_capacity_are_not_selected(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylNode::where('pterodactyl_id', 10)->update(['memory_mb' => 0]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Unknown Capacity Node');
+
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+    }
+
+    public function test_manual_allocation_override_rejects_unlimited_product_when_node_is_already_used(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylAllocation::query()->delete();
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Unlimited Manual Server');
+
+        PterodactylNode::create([
+            'pterodactyl_id' => 20,
+            'name' => 'Manual Unlimited Node',
+            'fqdn' => 'manual-unlimited.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 100000,
+            'external_used_memory_mb' => 1,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 325,
+            'node_pterodactyl_id' => 20,
+            'ip' => '192.0.2.25',
+            'port' => 25569,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $snapshot = $order->product_snapshot;
+        $snapshot['ram_mb'] = 0;
+        $snapshot['disk_mb'] = 1024;
+        $order->forceFill(['allocation_id' => 325, 'product_snapshot' => $snapshot])->save();
+
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+    }
+
 }
