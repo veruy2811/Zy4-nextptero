@@ -306,8 +306,8 @@ fi
 set_env() {
   local key="$1" value="$2" file="$STAGE_DIR/.env" escaped_value
   escaped_value="$(printf '%s' "$value" | sed -e 's/[\\&|]/\\&/g')"
-  if grep -q "^\${key}=" "$file"; then
-    sed -i "s|^\${key}=.*|\${key}=\${escaped_value}|" "$file"
+  if grep -q "^${key}=" "$file"; then
+    sed -i "s|^${key}=.*|${key}=${escaped_value}|" "$file"
   else
     printf '%s=%s\n' "$key" "$value" >> "$file"
   fi
