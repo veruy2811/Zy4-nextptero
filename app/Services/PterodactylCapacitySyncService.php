@@ -19,6 +19,12 @@ class PterodactylCapacitySyncService
      */
     public function aggregate(array $servers): array
     {
+        $nodeIds = collect($servers)->pluck('node')->map(fn ($id) => (int) $id)->filter()->unique()->all();
+        $nodeCapacities = PterodactylNode::query()
+            ->whereIn('pterodactyl_id', $nodeIds)
+            ->get(['pterodactyl_id', 'memory_mb', 'disk_mb'])
+            ->keyBy('pterodactyl_id');
+
         $managedOrders = HostingOrder::query()
             ->whereIn('status', ['provisioning', 'active', 'suspended'])
             ->get(['uuid', 'pterodactyl_server_id']);
@@ -37,10 +43,20 @@ class PterodactylCapacitySyncService
                 continue;
             }
 
-            $usage[$nodeId]['memory'] = ($usage[$nodeId]['memory'] ?? 0)
-                + max(0, (int) data_get($server, 'limits.memory', 0));
-            $usage[$nodeId]['disk'] = ($usage[$nodeId]['disk'] ?? 0)
-                + max(0, (int) data_get($server, 'limits.disk', 0));
+            $memoryLimit = max(0, (int) data_get($server, 'limits.memory', 0));
+            $diskLimit = max(0, (int) data_get($server, 'limits.disk', 0));
+
+            // Pterodactyl uses 0 for an unlimited resource limit. Treat it as
+            // the full Node capacity so another order cannot overcommit it.
+            if ($memoryLimit === 0) {
+                $memoryLimit = (int) ($nodeCapacities[$nodeId]->memory_mb ?? 0);
+            }
+            if ($diskLimit === 0) {
+                $diskLimit = (int) ($nodeCapacities[$nodeId]->disk_mb ?? 0);
+            }
+
+            $usage[$nodeId]['memory'] = ($usage[$nodeId]['memory'] ?? 0) + $memoryLimit;
+            $usage[$nodeId]['disk'] = ($usage[$nodeId]['disk'] ?? 0) + $diskLimit;
         }
 
         return $usage;
