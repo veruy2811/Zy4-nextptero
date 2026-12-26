@@ -8,6 +8,7 @@
 <section class="card"><h2>Informasi profil</h2><form method="post" action="{{ route('profile.update') }}">@csrf @method('PUT')
 <div class="field"><label for="name">Nama</label><input id="name" name="name" value="{{ old('name',$user->name) }}" maxlength="100" required></div>
 <div class="field"><label for="email">Alamat email</label><input id="email" name="email" type="email" value="{{ old('email',$user->email) }}" maxlength="190" required></div>
+<div class="field"><label for="profile_current_password">Password saat ini (wajib jika mengubah email)</label><input id="profile_current_password" name="current_password" type="password" autocomplete="current-password"></div>
 <p class="muted">Status email: {{ $user->hasVerifiedEmail() ? 'Terverifikasi' : 'Belum terverifikasi' }}. Mengubah email akan meminta verifikasi ulang.</p>
 <button class="btn" type="submit">Simpan profil</button></form></section>
 <section class="card"><h2>Ubah password</h2><form method="post" action="{{ route('profile.password') }}">@csrf @method('PUT')
