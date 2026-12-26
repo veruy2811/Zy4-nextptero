@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\HostingOrderController as AdminHostingOrderController;
 use App\Http\Controllers\Admin\PterodactylController as AdminPterodactylController;
 use App\Http\Controllers\Admin\TopUpController as AdminTopUpController;
 use App\Http\Controllers\AuthController;
@@ -45,7 +46,8 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/checkout/{product:slug}', [CheckoutController::class, 'show'])->name('checkout.show');
             Route::post('/checkout/{product:slug}', [CheckoutController::class, 'store'])->middleware('throttle:5,10')->name('checkout.store');
             Route::get('/orders', [HostingOrderController::class, 'index'])->name('orders.index');
-            Route::get('/orders/{order}', [HostingOrderController::class, 'show'])->name('orders.show');\n            Route::post('/orders/{order}/renew', [HostingOrderController::class, 'renew'])->middleware('throttle:3,10')->name('orders.renew');
+            Route::get('/orders/{order}', [HostingOrderController::class, 'show'])->name('orders.show');
+            Route::post('/orders/{order}/renew', [HostingOrderController::class, 'renew'])->middleware('throttle:3,10')->name('orders.renew');
             Route::get('/servers', [HostingOrderController::class, 'servers'])->name('servers.index');
 
             Route::get('/wallet/topups', [TopUpController::class, 'index'])->name('topups.index');
@@ -63,7 +65,10 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
                 Route::post('/pterodactyl/sync-allocations', [AdminPterodactylController::class, 'syncAllocations'])->middleware('throttle:2,10')->name('pterodactyl.sync-allocations');
                 Route::post('/pterodactyl/sync-eggs', [AdminPterodactylController::class, 'syncEggs'])->middleware('throttle:2,10')->name('pterodactyl.sync-eggs');
 
-                Route::get('/orders', [AdminHostingOrderController::class, 'index'])->name('orders.index');\n                Route::get('/orders/{order}', [AdminHostingOrderController::class, 'show'])->name('orders.show');\n\n                Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
+                Route::get('/orders', [AdminHostingOrderController::class, 'index'])->name('orders.index');
+                Route::get('/orders/{order}', [AdminHostingOrderController::class, 'show'])->name('orders.show');
+
+                Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
                 Route::get('/products/create', [AdminProductController::class, 'create'])->name('products.create');
                 Route::post('/products', [AdminProductController::class, 'store'])->name('products.store');
                 Route::get('/products/{product}/edit', [AdminProductController::class, 'edit'])->name('products.edit');
