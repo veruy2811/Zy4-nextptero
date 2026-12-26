@@ -19,7 +19,7 @@ return new class extends Migration
             $table->boolean('is_available')->default(true);
             $table->timestamp('synced_at')->nullable();
             $table->timestamps();
-            $table->index(['node_pterodactyl_id', 'is_available', 'is_assigned']);
+            $table->index(['node_pterodactyl_id', 'is_available', 'is_assigned'], 'ptero_alloc_node_state_idx');
         });
 
         Schema::create('hosting_orders', function (Blueprint $table): void {
