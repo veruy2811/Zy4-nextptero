@@ -126,7 +126,7 @@ class HostingProvisioningService
             }
 
             $reservedIds = HostingOrder::query()
-                ->whereKeyNot($locked->id)
+                ->where('id', '!=', $locked->id)
                 ->whereNotNull('allocation_id')
                 ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
                 ->select('allocation_id');
