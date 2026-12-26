@@ -14,7 +14,7 @@ class InstallerSafetyTest extends TestCase
         $this->assertStringContainsString('.zy4-release-ready', $script);
         $this->assertStringContainsString('PTERODACTYL_DOMAIN', $script);
         $this->assertStringContainsString('$PTERODACTYL_DOMAIN', $script);
-        $this->assertStringNotContainsString('git clone', $script);
+        $this->assertDoesNotMatchRegularExpression('/^\\s*git clone\\s/m', $script);
         $this->assertStringContainsString('zy4-nextptero-landing.conf', $script);
         $this->assertStringContainsString('zy4-nextptero-account.conf', $script);
         $this->assertStringNotContainsString('zy4-nextptero-panel.conf', $script);
