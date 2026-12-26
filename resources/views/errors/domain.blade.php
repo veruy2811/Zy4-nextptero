@@ -1,0 +1,1 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Domain tidak dikenali</title></head><body><main><h1>Domain tidak dikenali</h1><p>Domain ini belum dikonfigurasi untuk ZY4 NextPtero.</p></main></body></html>
