@@ -210,8 +210,10 @@ class HostingProvisioningTest extends TestCase
 
             if ($request->method() === 'GET' && str_ends_with($path, '/servers')) {
                 $serverLookupCount++;
+                $query = [];
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
                 return Http::response(['data' => $serverLookupCount === 1 ? [] : [[
-                    'attributes' => ['id' => 901, 'identifier' => 'srv901', 'external_id' => data_get($request->data(), 'filter.external_id')],
+                    'attributes' => ['id' => 901, 'identifier' => 'srv901', 'external_id' => $query['filter']['external_id'] ?? null],
                 ]]]);
             }
 
