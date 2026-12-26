@@ -137,6 +137,57 @@ class PterodactylClientApi
         return $url;
     }
 
+    public function backups(User $user, HostingOrder $order): array
+    {
+        $this->ownedOrder($user, $order);
+        return $this->request($user)->get('servers/'.$order->server_identifier.'/backups')->throw()->json('data', []);
+    }
+
+    public function createBackup(User $user, HostingOrder $order, ?string $name = null): array
+    {
+        $this->ownedOrder($user, $order);
+        return $this->request($user)->post('servers/'.$order->server_identifier.'/backups', array_filter(['name' => $name]))->throw()->json('attributes', []);
+    }
+
+    public function deleteBackup(User $user, HostingOrder $order, string $backupId): void
+    {
+        $this->ownedOrder($user, $order);
+        $this->request($user)->delete('servers/'.$order->server_identifier.'/backups/'.$backupId)->throw();
+    }
+
+    public function restoreBackup(User $user, HostingOrder $order, string $backupId, bool $truncate): void
+    {
+        $this->ownedOrder($user, $order);
+        $this->request($user)->post('servers/'.$order->server_identifier.'/backups/'.$backupId.'/restore', ['truncate' => $truncate])->throw();
+    }
+
+    public function databases(User $user, HostingOrder $order): array
+    {
+        $this->ownedOrder($user, $order);
+        return $this->request($user)->get('servers/'.$order->server_identifier.'/databases')->throw()->json('data', []);
+    }
+
+    public function createDatabase(User $user, HostingOrder $order, string $name, string $remote = '%'): array
+    {
+        $this->ownedOrder($user, $order);
+        return $this->request($user)->post('servers/'.$order->server_identifier.'/databases?include=password', [
+            'database' => $name,
+            'remote' => $remote,
+        ])->throw()->json('attributes', []);
+    }
+
+    public function deleteDatabase(User $user, HostingOrder $order, string $databaseId): void
+    {
+        $this->ownedOrder($user, $order);
+        $this->request($user)->delete('servers/'.$order->server_identifier.'/databases/'.$databaseId)->throw();
+    }
+
+    public function rotateDatabasePassword(User $user, HostingOrder $order, string $databaseId): array
+    {
+        $this->ownedOrder($user, $order);
+        return $this->request($user)->post('servers/'.$order->server_identifier.'/databases/'.$databaseId.'/rotate-password?include=password')->throw()->json('attributes', []);
+    }
+
     public function command(User $user, HostingOrder $order, string $command): void
     {
         $this->ownedOrder($user, $order);

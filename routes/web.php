@@ -13,6 +13,7 @@ use App\Http\Controllers\HostingOrderController;
 use App\Http\Controllers\ClientApiKeyController;
 use App\Http\Controllers\ServerControlController;
 use App\Http\Controllers\FileManagerController;
+use App\Http\Controllers\ServerResourceController;
 use App\Http\Controllers\TopUpController;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +61,14 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/servers/{order}/resources', [ServerControlController::class, 'resources'])->middleware('throttle:30,1')->name('servers.resources');
             Route::post('/servers/{order}/power', [ServerControlController::class, 'power'])->middleware('throttle:10,1')->name('servers.power');
             Route::post('/servers/{order}/command', [ServerControlController::class, 'command'])->middleware('throttle:30,1')->name('servers.command');
+            Route::get('/servers/{order}/backups', [ServerResourceController::class, 'backups'])->name('servers.backups');
+            Route::post('/servers/{order}/backups', [ServerResourceController::class, 'createBackup'])->middleware('throttle:5,10')->name('servers.backups.create');
+            Route::post('/servers/{order}/backups/{backup}/restore', [ServerResourceController::class, 'restoreBackup'])->name('servers.backups.restore');
+            Route::delete('/servers/{order}/backups/{backup}', [ServerResourceController::class, 'deleteBackup'])->name('servers.backups.delete');
+            Route::get('/servers/{order}/databases', [ServerResourceController::class, 'databases'])->name('servers.databases');
+            Route::post('/servers/{order}/databases', [ServerResourceController::class, 'createDatabase'])->name('servers.databases.create');
+            Route::post('/servers/{order}/databases/{database}/rotate', [ServerResourceController::class, 'rotateDatabase'])->name('servers.databases.rotate');
+            Route::delete('/servers/{order}/databases/{database}', [ServerResourceController::class, 'deleteDatabase'])->name('servers.databases.delete');
             Route::get('/servers/{order}/files', [FileManagerController::class, 'index'])->name('servers.files');
             Route::get('/servers/{order}/files/edit', [FileManagerController::class, 'edit'])->name('servers.files.edit');
             Route::put('/servers/{order}/files/edit', [FileManagerController::class, 'update'])->name('servers.files.update');
