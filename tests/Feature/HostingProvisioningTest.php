@@ -516,9 +516,10 @@ class HostingProvisioningTest extends TestCase
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
     }
 
-    public function test_manual_allocation_override_still_respects_node_resource_capacity(): void
+    public function test_manual_allocation_still_respects_node_resource_capacity(): void
     {
         [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 20]]);
         PterodactylAllocation::query()->delete();
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Manual Capacity Server');
 
@@ -613,9 +614,10 @@ class HostingProvisioningTest extends TestCase
         $this->assertNull($order->allocation_id);
     }
 
-    public function test_manual_allocation_override_rejects_unlimited_product_when_node_is_already_used(): void
+    public function test_manual_allocation_rejects_unlimited_product_when_node_is_already_used(): void
     {
         [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 20]]);
         PterodactylAllocation::query()->delete();
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Unlimited Manual Server');
 
