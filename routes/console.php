@@ -5,8 +5,6 @@ use Illuminate\Support\Facades\Schedule;
 use App\Models\HostingOrder;
 use App\Services\PterodactylApi;
 use App\Models\AdminAuditLog;
-use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use App\Services\WalletService;
 use Illuminate\Support\Facades\DB;
 use App\Models\Product;
@@ -78,61 +76,6 @@ Artisan::command('zy4:sync-pterodactyl-capacity', function (PterodactylCapacityS
 
 Schedule::command('zy4:sync-pterodactyl-capacity')->everyFiveMinutes()->withoutOverlapping();
 
-
-
-Artisan::command('zy4:admin:create {--ensure : Skip prompts when an admin already exists}', function (): void {
-    if ($this->option('ensure') && User::query()->where('is_admin', true)->exists()) {
-        $this->info('Admin ZY4 sudah tersedia; tidak ada akun baru yang dibuat.');
-        return;
-    }
-
-    $name = trim((string) $this->ask('Nama admin'));
-    while ($name === '') {
-        $name = trim((string) $this->ask('Nama admin tidak boleh kosong'));
-    }
-
-    $email = strtolower(trim((string) $this->ask('Email admin')));
-    while (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $email = strtolower(trim((string) $this->ask('Email admin tidak valid')));
-    }
-
-    $existing = User::query()->where('email', $email)->first();
-    if ($existing?->is_admin) {
-        $this->info($email.' sudah menjadi administrator.');
-        return;
-    }
-
-    if ($existing) {
-        if (! $this->confirm('Akun '.$email.' sudah ada. Jadikan administrator?', false)) {
-            $this->info('Tidak ada perubahan.');
-            return;
-        }
-
-        $existing->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
-        $this->info('Administrator '.$email.' berhasil dibuat.');
-        return;
-    }
-
-    $password = (string) $this->secret('Password admin (minimal 12 karakter)');
-    while (strlen($password) < 12) {
-        $password = (string) $this->secret('Password admin (minimal 12 karakter)');
-    }
-
-    $confirmation = (string) $this->secret('Ulangi password admin');
-    while (! hash_equals($password, $confirmation)) {
-        $this->warn('Password tidak cocok.');
-        $confirmation = (string) $this->secret('Ulangi password admin');
-    }
-
-    $user = User::create([
-        'name' => $name,
-        'email' => $email,
-        'password' => Hash::make($password),
-    ]);
-    $user->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
-
-    $this->info('Administrator '.$email.' berhasil dibuat.');
-})->purpose('Membuat administrator pertama ZY4 NextPtero.');
 
 
 Artisan::command('zy4:recover-provisioning {--minutes=15 : Minimum age in minutes before recovery}', function (PterodactylApi $api, WalletService $wallet): void {
