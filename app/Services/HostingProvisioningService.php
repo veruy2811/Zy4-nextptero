@@ -311,6 +311,28 @@ class HostingProvisioningService
         }
     }
 
+    private function snapshotFor(Product $product): array
+    {
+        return [
+            'name' => $product->name,
+            'price' => (int) $product->price,
+            'billing_period' => $product->billing_period,
+            'ram_mb' => (int) $product->ram_mb,
+            'disk_mb' => (int) $product->disk_mb,
+            'cpu_percent' => (int) $product->cpu_percent,
+            'io_weight' => (int) $product->io_weight,
+            'backup_limit' => (int) $product->backup_limit,
+            'database_limit' => (int) $product->database_limit,
+            'allocation_limit' => (int) $product->allocation_limit,
+            'egg_uuid' => $product->egg_uuid,
+            'docker_image' => $product->docker_image,
+            'startup' => $product->startup,
+            'environment' => $product->environment ?? [],
+            'feature_flags' => $product->feature_flags ?? [],
+            'allowed_node_ids' => array_values(array_unique(array_map('intval', $product->allowed_node_ids ?? []))),
+        ];
+    }
+
     private function expiryFor(string $period): mixed
     {
         return match ($period) {

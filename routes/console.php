@@ -231,7 +231,7 @@ Artisan::command('zy4:process-provisioning-queue', function (\App\Services\Hosti
 Schedule::command('zy4:process-provisioning-queue')->everyMinute()->withoutOverlapping();
 
 
-Artisan::command('zy4:process-queued-orders {--limit=20 : Maximum orders to process in one run}', function (\\App\\Services\\HostingProvisioningService $provisioning): void {
+Artisan::command('zy4:process-queued-orders {--limit=20 : Maximum orders to process in one run}', function (\App\Services\HostingProvisioningService $provisioning): void {
     $limit = min(100, max(1, (int) $this->option('limit')));
     $orders = HostingOrder::query()
         ->where('status', 'queued')
