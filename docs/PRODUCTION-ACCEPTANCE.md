@@ -105,9 +105,13 @@ Gunakan saldo dan pembayaran uji; jangan menggunakan uang pelanggan sungguhan.
 ## 8. Renewal, expiry, scheduler, dan notifikasi
 
 - [ ] Renewal aktif memperpanjang masa aktif dan mendebit wallet satu kali.
+- [ ] Simulasikan unsuspend timeout/HTTP 5xx setelah request dikirim; saldo harus tetap ditahan dan renewal tetap berstatus processing.
+- [ ] Scheduler `zy4:recover-renewals` berhasil menyelesaikan renewal setelah API Pterodactyl dapat diakses kembali.
+- [ ] Jika retry setelah hasil ambigu masih gagal, saldo tetap ditahan untuk pemeriksaan; sistem tidak melakukan refund berdasarkan respons retry yang belum membuktikan keadaan remote.
+- [ ] Permintaan renewal kedua dengan idempotency key berbeda ditolak selama renewal pertama masih processing.
 - [ ] Renewal server suspended mengaktifkan kembali server setelah API berhasil.
 - [ ] Kegagalan renewal memulihkan saldo dan status/expiry sesuai hasil remote yang terverifikasi.
-- [ ] Scheduler berjalan setiap menit melalui cron.
+- [ ] Scheduler berjalan setiap menit melalui cron; recovery renewal dan provisioning dijadwalkan setiap lima menit.
 - [ ] Server yang melewati expiry disuspend otomatis.
 - [ ] Order provisioning yang tertinggal direkonsiliasi tanpa duplikasi atau refund prematur.
 - [ ] Notifikasi hanya mengarah ke origin account yang sama; URL dengan host prefix mirip atau userinfo ditolak.
