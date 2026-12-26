@@ -19,7 +19,7 @@ jobs:
       - name: Install PHP and Composer
         run: |
           sudo apt-get update
-          sudo apt-get install -y php-cli php-mbstring php-xml php-curl php-mysql unzip git composer
+          sudo apt-get install -y php-cli php-mbstring php-xml php-curl php-mysql unzip git composer shellcheck
 
       - name: Show runtime versions
         run: |
@@ -34,6 +34,11 @@ jobs:
 
       - name: Run tests
         run: php artisan test
+
+      - name: Installer shell checks
+        run: |
+          bash -n install.sh
+          shellcheck -S warning install.sh
 
       - name: PHP syntax checks
         run: |
