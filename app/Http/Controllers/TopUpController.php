@@ -59,6 +59,16 @@ class TopUpController extends Controller
             throw $exception;
         }
 
+        \App\Models\User::query()->where('is_admin', true)->each(function (\App\Models\User $admin) use ($topup): void {
+            $admin->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Top up baru menunggu review',
+                'message' => $topup->user->name.' mengirim permintaan top up Rp'.number_format($topup->amount, 0, ',', '.').'.',
+                'url' => route('admin.topups.index'),
+                'topup_id' => $topup->id,
+                'status' => 'warning',
+            ]));
+        });
+
         return redirect()->route('topups.show', $topup)->with('status', 'Bukti pembayaran berhasil dikirim. Saldo menunggu verifikasi admin.');
     }
 
