@@ -274,7 +274,7 @@ composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-d
 [[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
 php "$STAGE_DIR/artisan" config:clear
 php "$STAGE_DIR/artisan" migrate --force
-php "$STAGE_DIR/artisan" zy4:admin:create
+php "$STAGE_DIR/artisan" zy4:admin:create --ensure
 
 if [[ -d "$APP_DIR" ]]; then
   OLD_DIR="/var/www/.zy4-nextptero-old.$$"

@@ -46,33 +46,56 @@ Artisan::command('zy4:expire-servers', function (PterodactylApi $api): void {
 Schedule::command('zy4:expire-servers')->everyFiveMinutes()->withoutOverlapping();
 
 
-Artisan::command('zy4:admin:create', function (): void {
-    if (User::query()->where('is_admin', true)->exists()) {
+Artisan::command('zy4:admin:create {--ensure : Skip prompts when an admin already exists}', function (): void {
+    if ($this->option('ensure') && User::query()->where('is_admin', true)->exists()) {
         $this->info('Admin ZY4 sudah tersedia; tidak ada akun baru yang dibuat.');
         return;
     }
 
-    $name = trim((string) $this->ask('Nama admin pertama'));
+    $name = trim((string) $this->ask('Nama admin'));
     while ($name === '') {
-        $name = trim((string) $this->ask('Nama tidak boleh kosong. Nama admin'));
+        $name = trim((string) $this->ask('Nama admin tidak boleh kosong'));
     }
 
-    $email = strtolower(trim((string) $this->ask('Email admin pertama')));
+    $email = strtolower(trim((string) $this->ask('Email admin')));
     while (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $email = strtolower(trim((string) $this->ask('Email tidak valid. Email admin')));
+        $email = strtolower(trim((string) $this->ask('Email admin tidak valid')));
+    }
+
+    $existing = User::query()->where('email', $email)->first();
+    if ($existing?->is_admin) {
+        $this->info($email.' sudah menjadi administrator.');
+        return;
+    }
+
+    if ($existing) {
+        if (! $this->confirm('Akun '.$email.' sudah ada. Jadikan administrator?', false)) {
+            $this->info('Tidak ada perubahan.');
+            return;
+        }
+
+        $existing->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
+        $this->info('Administrator '.$email.' berhasil dibuat.');
+        return;
     }
 
     $password = (string) $this->secret('Password admin (minimal 12 karakter)');
     while (strlen($password) < 12) {
-        $password = (string) $this->secret('Password terlalu pendek. Masukkan minimal 12 karakter');
+        $password = (string) $this->secret('Password admin (minimal 12 karakter)');
     }
 
-    $user = User::query()->firstOrNew(['email' => $email]);
-    $user->name = $name;
-    $user->password = Hash::make($password);
-    $user->email_verified_at = now();
-    $user->forceFill(['is_admin' => true]);
-    $user->save();
+    $confirmation = (string) $this->secret('Ulangi password admin');
+    while (! hash_equals($password, $confirmation)) {
+        $this->warn('Password tidak cocok.');
+        $confirmation = (string) $this->secret('Ulangi password admin');
+    }
 
-    $this->info('Akun admin pertama berhasil disiapkan: '.$email);
-})->purpose('Membuat admin pertama ZY4 NextPtero saat instalasi.');
+    $user = User::create([
+        'name' => $name,
+        'email' => $email,
+        'password' => Hash::make($password),
+    ]);
+    $user->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
+
+    $this->info('Administrator '.$email.' berhasil dibuat.');
+})->purpose('Membuat administrator pertama ZY4 NextPtero.');
