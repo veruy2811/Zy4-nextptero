@@ -210,27 +210,6 @@ Artisan::command('zy4:recover-provisioning {--minutes=15 : Minimum age in minute
 Schedule::command('zy4:recover-provisioning')->everyFiveMinutes()->withoutOverlapping();
 
 
-Artisan::command('zy4:process-provisioning-queue', function (\App\Services\HostingProvisioningService $provisioning): void {
-    $processed = 0;
-    $orders = HostingOrder::query()->where('status', 'queued')->orderBy('created_at')->limit(50)->get();
-
-    foreach ($orders as $order) {
-        try {
-            if ($provisioning->processQueuedOrder($order)) {
-                $processed++;
-            }
-        } catch (Throwable $exception) {
-            report($exception);
-            $this->warn('Antrean '.$order->uuid.' gagal diproses: '.$exception->getMessage());
-        }
-    }
-
-    $this->info($processed.' pesanan antrean berhasil diproses.');
-})->purpose('Process queued hosting orders when allowed-node allocations become available.');
-
-Schedule::command('zy4:process-provisioning-queue')->everyMinute()->withoutOverlapping();
-
-
 Artisan::command('zy4:process-queued-orders {--limit=20 : Maximum orders to process in one run}', function (\App\Services\HostingProvisioningService $provisioning): void {
     $limit = min(100, max(1, (int) $this->option('limit')));
     $orders = HostingOrder::query()
