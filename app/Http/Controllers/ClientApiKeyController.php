@@ -28,7 +28,7 @@ class ClientApiKeyController extends Controller
             $api->testConnection($request->user(), $validated['client_api_key']);
         } catch (\Throwable $exception) {
             throw ValidationException::withMessages([
-                'client_api_key' => 'Client API key tidak valid: '.$exception->getMessage(),
+                'client_api_key' => 'Client API key tidak dapat diverifikasi. Pastikan key aktif dan email akun Pterodactyl sama dengan email akun ZY4.',
             ]);
         }
 
