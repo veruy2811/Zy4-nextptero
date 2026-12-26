@@ -39,6 +39,9 @@ cleanup(){
   local status=$?
   if [[ "$status" -ne 0 ]]; then
     warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
+    if [[ -n "$BACKUP_PATH" && -f "$BACKUP_PATH/database.sql" && -n "$DB_NAME" ]]; then
+      mysql "$DB_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
+    fi
     if [[ -n "$OLD_DIR" && -d "$OLD_DIR" ]]; then
       rm -rf "$APP_DIR"
       mv "$OLD_DIR" "$APP_DIR"
@@ -62,6 +65,7 @@ cleanup(){
       warn "Backup sebelum perubahan: $BACKUP_PATH"
     fi
   fi
+  [[ -z "$STAGE_DIR" || ! -d "$STAGE_DIR" ]] || rm -rf "$STAGE_DIR"
   rm -rf "$WORK_DIR"
   exit "$status"
 }
