@@ -291,7 +291,7 @@ class HostingProvisioningService
                         'external_id' => $order->uuid,
                     ]);
 
-                    $user->notify(new \App\Notifications\\AccountActivityNotification([
+                    $user->notify(new \App\Notifications\AccountActivityNotification([
                         'title' => 'Server berhasil dibuat',
                         'message' => 'Server '.$order->server_name.' berhasil diverifikasi di Pterodactyl setelah koneksi terputus.',
                         'url' => route('orders.show', $order),
@@ -326,8 +326,8 @@ class HostingProvisioningService
             // failure is not proof that the create request did not commit remotely.
             // Leave the order reserved; the scheduled recovery command rechecks it
             // after the consistency window before deciding whether to refund.
-            $ambiguousRemoteFailure = $exception instanceof \\Illuminate\\Http\\Client\\ConnectionException
-                || ($exception instanceof \\Illuminate\\Http\\Client\\RequestException
+            $ambiguousRemoteFailure = $exception instanceof \Illuminate\Http\Client\ConnectionException
+                || ($exception instanceof \Illuminate\Http\Client\RequestException
                     && $exception->response?->serverError());
 
             if ($ambiguousRemoteFailure) {
