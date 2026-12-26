@@ -1,0 +1,201 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\HostingOrder;
+use App\Models\PterodactylAllocation;
+use App\Models\PterodactylEgg;
+use App\Models\PterodactylNode;
+use App\Models\Product;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\HostingProvisioningService;
+use App\Services\WalletService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class HostingProvisioningTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function fixture(): array
+    {
+        $user = User::create([
+            'name' => 'Hosting Customer',
+            'email' => 'hosting-customer@example.test',
+            'password' => 'password',
+        ]);
+        app(WalletService::class)->credit($user, 50000, 'fixture-credit-'.$user->id, 'Test wallet funding');
+
+        $product = Product::create([
+            'name' => 'Minecraft Basic',
+            'slug' => 'minecraft-basic',
+            'price' => 15000,
+            'billing_period' => 'monthly',
+            'ram_mb' => 2048,
+            'disk_mb' => 10240,
+            'cpu_percent' => 200,
+            'io_weight' => 500,
+            'backup_limit' => 1,
+            'database_limit' => 1,
+            'allocation_limit' => 1,
+            'egg_uuid' => 'minecraft-paper-uuid',
+            'docker_image' => null,
+            'startup' => null,
+            'environment' => ['SERVER_JARFILE' => 'paper.jar'],
+            'allowed_node_ids' => [10],
+            'stock' => 1,
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        PterodactylEgg::create([
+            'pterodactyl_id' => 17,
+            'nest_id' => 5,
+            'nest_name' => 'Minecraft',
+            'uuid' => 'minecraft-paper-uuid',
+            'name' => 'Paper',
+            'docker_image' => 'ghcr.io/pterodactyl/yolks:java_21',
+            'startup' => 'java -jar server.jar',
+            'config' => ['variables' => [[
+                'attributes' => [
+                    'env_variable' => 'SERVER_JARFILE',
+                    'default_value' => 'server.jar',
+                ],
+            ]]],
+            'is_available' => true,
+        ]);
+
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Singapore-01',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'maintenance_mode' => false,
+            'is_available' => true,
+        ]);
+
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 321,
+            'node_pterodactyl_id' => 10,
+            'ip' => '192.0.2.10',
+            'port' => 25565,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('x', 40)));
+
+        return [$user, $product];
+    }
+
+    private function fakeSuccessfulPterodactylApi(): void
+    {
+        Http::fake(function ($request) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/users')) {
+                return Http::response(['data' => [], 'meta' => ['pagination' => ['total' => 0]]]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
+                return Http::response(['attributes' => ['id' => 77]], 201);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/servers')) {
+                return Http::response(['attributes' => ['id' => 900, 'identifier' => 'srv900']], 201);
+            }
+
+            return Http::response(['errors' => [['detail' => 'Unexpected test request']]], 500);
+        });
+    }
+
+    public function test_checkout_debits_wallet_and_provisions_on_an_allowed_node_allocation(): void
+    {
+        [$user, $product] = $this->fixture();
+        $this->fakeSuccessfulPterodactylApi();
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'My Survival Server');
+
+        $this->assertSame('active', $order->status);
+        $this->assertSame(900, $order->pterodactyl_server_id);
+        $this->assertSame('srv900', $order->server_identifier);
+        $this->assertSame(321, $order->allocation_id);
+        $this->assertNotNull($order->expires_at);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 0]);
+
+        Http::assertSent(function ($request) {
+            if ($request->method() !== 'POST' || ! str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/servers')) {
+                return false;
+            }
+
+            return data_get($request->data(), 'allocation.default') === 321
+                && data_get($request->data(), 'egg') === 17
+                && data_get($request->data(), 'environment.SERVER_JARFILE') === 'paper.jar';
+        });
+    }
+
+    public function test_failed_provisioning_refunds_wallet_and_releases_allocation_and_stock(): void
+    {
+        [$user, $product] = $this->fixture();
+
+        Http::fake(function ($request) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/users')) {
+                return Http::response(['data' => []]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
+                return Http::response(['attributes' => ['id' => 77]], 201);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/servers')) {
+                return Http::response(['errors' => [['detail' => 'Node unavailable']]], 503);
+            }
+
+            return Http::response([], 500);
+        });
+
+        try {
+            app(HostingProvisioningService::class)->purchase($user, $product, 'Broken Server');
+            $this->fail('Expected provisioning to fail.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('provisioning', $exception->errors());
+        }
+
+        $order = HostingOrder::query()->firstOrFail();
+        $this->assertSame('failed', $order->status);
+        $this->assertNull($order->allocation_id);
+        $this->assertNotEmpty($order->provisioning_error);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 1]);
+        $this->assertDatabaseHas('wallet_transactions', [
+            'wallet_id' => $user->wallet()->value('id'),
+            'type' => 'credit',
+            'description' => 'Refund otomatis karena provisioning gagal',
+        ]);
+    }
+
+    public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [999]]);
+
+        try {
+            app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Not Allowed');
+            $this->fail('Expected allocation selection to reject the non-allowed node.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('allocation', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('hosting_orders', 0);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
+    }
+}
