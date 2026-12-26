@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PterodactylEgg;
+use App\Models\PterodactylNode;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
