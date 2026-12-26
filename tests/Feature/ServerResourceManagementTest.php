@@ -79,11 +79,12 @@ class ServerResourceManagementTest extends TestCase
     public function test_customer_cannot_exceed_database_limit(): void
     {
         [$user, $order] = $this->order(0, 1);
-        Http::fake([
-            'panel.example.test/api/client/servers/server92/databases' => Http::response([
-                'data' => [['attributes' => ['id' => 'db-old', 'name' => 'old_database']]],
-            ]),
-        ]);
+        Http::fake(function ($request) {
+            if ($request->method() === 'GET') {
+                return Http::response(['data' => [['attributes' => ['id' => 'db-old', 'name' => 'old_database']]]]);
+            }
+            return Http::response(['errors' => [['detail' => 'Should not create beyond limit']]], 500);
+        });
 
         $this->actingAs($user)
             ->post('http://account.zy4.test/servers/'.$order->id.'/databases', [
@@ -97,17 +98,18 @@ class ServerResourceManagementTest extends TestCase
     public function test_database_creation_displays_new_credentials_once(): void
     {
         [$user, $order] = $this->order(0, 1);
-        Http::fake([
-            'panel.example.test/api/client/servers/server92/databases' => Http::sequence()
-                ->push(['data' => []])
-                ->push(['attributes' => [
-                    'id' => 'db-new',
-                    'name' => 's1_game',
-                    'username' => 'u1_game',
-                    'host' => ['address' => '127.0.0.1', 'port' => 3306],
-                    'relationships' => ['password' => ['attributes' => ['password' => 'one-time-secret']]],
-                ]], 200),
-        ]);
+        Http::fake(function ($request) {
+            if ($request->method() === 'GET') {
+                return Http::response(['data' => []]);
+            }
+            return Http::response(['attributes' => [
+                'id' => 'db-new',
+                'name' => 's1_game',
+                'username' => 'u1_game',
+                'host' => ['address' => '127.0.0.1', 'port' => 3306],
+                'relationships' => ['password' => ['attributes' => ['password' => 'one-time-secret']]],
+            ]], 200);
+        });
 
         $this->actingAs($user)
             ->post('http://account.zy4.test/servers/'.$order->id.'/databases', [
