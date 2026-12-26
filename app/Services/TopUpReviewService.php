@@ -30,6 +30,14 @@ class TopUpReviewService
                 $locked->id,
             );
 
+            $locked->user->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Top up disetujui',
+                'message' => 'Top up Rp'.number_format($locked->amount, 0, ',', '.').' berhasil ditambahkan ke wallet.',
+                'url' => route('topups.show', $locked),
+                'topup_id' => $locked->id,
+                'status' => 'success',
+            ]));
+
             $locked->forceFill([
                 'status' => 'approved',
                 'reviewed_by' => $admin->id,
@@ -59,6 +67,14 @@ class TopUpReviewService
             if ($locked->status !== 'pending') {
                 throw ValidationException::withMessages(['status' => 'Permintaan ini sudah diproses.']);
             }
+
+            $locked->user->notify(new \App\Notifications\AccountActivityNotification([
+                'title' => 'Top up ditolak',
+                'message' => 'Top up Anda ditolak. Alasan: '.$reason,
+                'url' => route('topups.show', $locked),
+                'topup_id' => $locked->id,
+                'status' => 'danger',
+            ]));
 
             $locked->forceFill([
                 'status' => 'rejected',
