@@ -15,7 +15,7 @@ class HostingOrderController extends Controller
     public function index(Request $request): View
     {
         $query = HostingOrder::query()->with(['user', 'product'])->latest();
-        if ($request->filled('status') && in_array($request->string('status')->toString(), ['provisioning', 'active', 'suspended', 'failed'], true)) {
+        if ($request->filled('status') && in_array($request->string('status')->toString(), ['queued', 'provisioning', 'active', 'suspended', 'failed'], true)) {
             $query->where('status', $request->string('status')->toString());
         }
 
