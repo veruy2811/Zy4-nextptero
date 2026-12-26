@@ -94,7 +94,15 @@ class PterodactylApi
 
             foreach ($payload['data'] as $item) {
                 if (is_array($item)) {
-                    $items[] = $item['attributes'] ?? $item;
+                    if (isset($item['attributes']) && is_array($item['attributes'])) {
+                    $attributes = $item['attributes'];
+                    if (isset($item['relationships']) && is_array($item['relationships'])) {
+                        $attributes['relationships'] = $item['relationships'];
+                    }
+                    $items[] = $attributes;
+                } else {
+                    $items[] = $item;
+                }
                 }
             }
 
