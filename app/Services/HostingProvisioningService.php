@@ -349,10 +349,10 @@ class HostingProvisioningService
         }
 
         $orderedNodes = $nodes->sort(function (PterodactylNode $left, PterodactylNode $right) use ($loads): int {
-            $leftMemory = (int) ($loads[$left->pterodactyl_id]['memory'] ?? 0);
-            $leftDisk = (int) ($loads[$left->pterodactyl_id]['disk'] ?? 0);
-            $rightMemory = (int) ($loads[$right->pterodactyl_id]['memory'] ?? 0);
-            $rightDisk = (int) ($loads[$right->pterodactyl_id]['disk'] ?? 0);
+            $leftMemory = (int) ($loads[$left->pterodactyl_id]['memory'] ?? 0) + (int) $left->external_used_memory_mb;
+            $leftDisk = (int) ($loads[$left->pterodactyl_id]['disk'] ?? 0) + (int) $left->external_used_disk_mb;
+            $rightMemory = (int) ($loads[$right->pterodactyl_id]['memory'] ?? 0) + (int) $right->external_used_memory_mb;
+            $rightDisk = (int) ($loads[$right->pterodactyl_id]['disk'] ?? 0) + (int) $right->external_used_disk_mb;
             $leftRatio = max(
                 $left->memory_mb > 0 ? $leftMemory / $left->memory_mb : 0,
                 $left->disk_mb > 0 ? $leftDisk / $left->disk_mb : 0
