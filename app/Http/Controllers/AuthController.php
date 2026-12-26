@@ -1,12 +1,15 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\\Http\\Controllers;
 
-use App\Models\User;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
+use App\\Models\\User;
+use Illuminate\\Cache\\RateLimiter;
+use Illuminate\\Http\\RedirectResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Support\\Str;
+use Illuminate\\View\\View;
+use Illuminate\\Validation\\ValidationException;
 
 class AuthController extends Controller
 {
@@ -28,24 +31,41 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:10', 'confirmed'],
         ]);
 
+        $validated['email'] = Str::lower(trim($validated['email']));
         $user = User::create($validated);
         Auth::login($user);
         $request->session()->regenerate();
+        $user->sendEmailVerificationNotification();
 
-        return redirect()->route('panel.dashboard');
+        return redirect()->route('verification.notice')
+            ->with('status', 'Akun berhasil dibuat. Periksa email untuk verifikasi sebelum menggunakan panel.');
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request, RateLimiter $limiter): RedirectResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'email:rfc'],
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        $email = Str::lower(trim($credentials['email']));
+        $key = 'login:'.hash('sha256', $email.'|'.$request->ip());
+
+        if ($limiter->tooManyAttempts($key, 5)) {
+            $seconds = $limiter->availableIn($key);
+
+            throw ValidationException::withMessages([
+                'email' => "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.",
+            ]);
+        }
+
+        if (! Auth::attempt(['email' => $email, 'password' => $credentials['password']], $request->boolean('remember'))) {
+            $limiter->hit($key, 60);
+
             return back()->withErrors(['email' => 'Email atau password tidak cocok.'])->onlyInput('email');
         }
 
+        $limiter->clear($key);
         $request->session()->regenerate();
 
         return redirect()->intended(route('panel.dashboard'));
