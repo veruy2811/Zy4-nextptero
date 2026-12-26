@@ -37,7 +37,6 @@ class HostingProvisioningTest extends TestCase
             'billing_period' => 'monthly',
             'ram_mb' => 2048,
             'disk_mb' => 10240,
-            'external_usage_synced_at' => now(),
             'cpu_percent' => 200,
             'io_weight' => 500,
             'backup_limit' => 1,
@@ -335,7 +334,6 @@ class HostingProvisioningTest extends TestCase
             'pterodactyl_server_id' => 899,
             'server_identifier' => 'srv899',
             'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
-            'external_usage_synced_at' => now(),
             'expires_at' => now()->addMonth(),
         ]);
 
