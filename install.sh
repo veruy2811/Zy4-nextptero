@@ -83,7 +83,7 @@ cleanup(){
       fi
       command -v systemctl >/dev/null 2>&1 && systemctl reload cron >/dev/null 2>&1 || true
     fi
-    if [[ -n "$NGINX_BACKUP" && -d "$NGINX_BACKUP" ]]; then
+    if [[ "$NGINX_TOUCHED" -eq 1 && -n "$NGINX_BACKUP" && -d "$NGINX_BACKUP" ]]; then
       for item in landing account; do
         if [[ -f "$NGINX_BACKUP/zy4-nextptero-$item.conf" ]]; then
           cp "$NGINX_BACKUP/zy4-nextptero-$item.conf" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
