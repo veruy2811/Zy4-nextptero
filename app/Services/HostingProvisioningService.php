@@ -328,6 +328,7 @@ class HostingProvisioningService
             return null;
         }
 
+        $nodesById = $nodes->keyBy('pterodactyl_id');
         $loads = [];
         $orders = HostingOrder::query()
             ->with(['allocation', 'product'])
@@ -341,11 +342,16 @@ class HostingProvisioningService
                 continue;
             }
 
+            $node = $nodesById->get($nodeId);
+            if (! $node) {
+                continue;
+            }
+
             $snapshot = $existingOrder->product_snapshot ?? [];
             $loads[$nodeId]['memory'] = ($loads[$nodeId]['memory'] ?? 0)
-                + (int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0);
+                + $this->resourceReservation((int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0), (int) $node->memory_mb);
             $loads[$nodeId]['disk'] = ($loads[$nodeId]['disk'] ?? 0)
-                + (int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0);
+                + $this->resourceReservation((int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0), (int) $node->disk_mb);
         }
 
         $orderedNodes = $nodes->sort(function (PterodactylNode $left, PterodactylNode $right) use ($loads): int {
@@ -366,11 +372,18 @@ class HostingProvisioningService
         });
 
         foreach ($orderedNodes as $node) {
+            // Capacity-aware placement cannot safely use Nodes with unknown limits.
+            if ($node->memory_mb <= 0 || $node->disk_mb <= 0) {
+                continue;
+            }
+
             $usedMemory = (int) (($loads[$node->pterodactyl_id]['memory'] ?? 0) + (int) $node->external_used_memory_mb);
             $usedDisk = (int) (($loads[$node->pterodactyl_id]['disk'] ?? 0) + (int) $node->external_used_disk_mb);
+            $nodeRequiredMemory = $this->resourceReservation($requiredMemoryMb, (int) $node->memory_mb);
+            $nodeRequiredDisk = $this->resourceReservation($requiredDiskMb, (int) $node->disk_mb);
 
-            if (($node->memory_mb > 0 && $usedMemory + $requiredMemoryMb > $node->memory_mb)
-                || ($node->disk_mb > 0 && $usedDisk + $requiredDiskMb > $node->disk_mb)) {
+            if ($usedMemory + $nodeRequiredMemory > $node->memory_mb
+                || $usedDisk + $nodeRequiredDisk > $node->disk_mb) {
                 continue;
             }
 
@@ -403,7 +416,7 @@ class HostingProvisioningService
             ->lockForUpdate()
             ->first();
 
-        if (! $node) {
+        if (! $node || $node->memory_mb <= 0 || $node->disk_mb <= 0) {
             return false;
         }
 
@@ -422,12 +435,22 @@ class HostingProvisioningService
             }
 
             $snapshot = $existingOrder->product_snapshot ?? [];
-            $usedMemory += (int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0);
-            $usedDisk += (int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0);
+            $usedMemory += $this->resourceReservation((int) ($snapshot['ram_mb'] ?? $existingOrder->product?->ram_mb ?? 0), (int) $node->memory_mb);
+            $usedDisk += $this->resourceReservation((int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0), (int) $node->disk_mb);
         }
 
-        return ($node->memory_mb <= 0 || (int) $node->external_used_memory_mb + $usedMemory + $requiredMemoryMb <= $node->memory_mb)
-            && ($node->disk_mb <= 0 || (int) $node->external_used_disk_mb + $usedDisk + $requiredDiskMb <= $node->disk_mb);
+        $requiredMemory = $this->resourceReservation($requiredMemoryMb, (int) $node->memory_mb);
+        $requiredDisk = $this->resourceReservation($requiredDiskMb, (int) $node->disk_mb);
+
+        return (int) $node->external_used_memory_mb + $usedMemory + $requiredMemory <= $node->memory_mb
+            && (int) $node->external_used_disk_mb + $usedDisk + $requiredDisk <= $node->disk_mb;
+    }
+
+    private function resourceReservation(int $configuredLimit, int $nodeCapacity): int
+    {
+        // Pterodactyl interprets 0 as unlimited. Reserve the full Node capacity
+        // so unlimited products cannot silently bypass capacity-aware placement.
+        return $configuredLimit > 0 ? $configuredLimit : max(0, $nodeCapacity);
     }
 
     private function snapshotFor(Product $product): array
