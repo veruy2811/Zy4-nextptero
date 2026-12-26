@@ -196,7 +196,7 @@ grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$WORK_DIR/source/compo
 
 say "Memeriksa dependency release..."
 "$PHP_BIN" -r '$j=json_decode(file_get_contents($argv[1]),true); exit(isset($j["require"]["laravel/framework"]) ? 0 : 1);' "$WORK_DIR/source/composer.json" || die "Dependency Laravel tidak ditemukan."
-composer validate --no-check-publish "$WORK_DIR/source/composer.json" || die "composer.json release tidak valid."
+"$PHP_BIN" "$(command -v composer)" validate --no-check-publish "$WORK_DIR/source/composer.json" || die "composer.json release tidak valid."
 
 say "Meminta konfigurasi database..."
 read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
