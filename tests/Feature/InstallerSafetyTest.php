@@ -36,6 +36,7 @@ class InstallerSafetyTest extends TestCase
         $script = file_get_contents(base_path('install.sh'));
 
         $this->assertStringContainsString('SMTP host', $script);
+        $this->assertStringContainsString('SMTP host wajib diisi', $script);
         $this->assertStringContainsString('SMTP encryption (tls/ssl)', $script);
         $this->assertStringContainsString('MAIL_PASSWORD', $script);
         $this->assertStringContainsString('MAIL_FROM_ADDRESS', $script);
