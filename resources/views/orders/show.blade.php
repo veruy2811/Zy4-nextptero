@@ -6,7 +6,7 @@ async function refreshServerStats(){try{const response=await fetch(@json(route('
 refreshServerStats();setInterval(refreshServerStats,10000);
 </script>
 @endif<p>Berakhir: {{ $order->expires_at?->format('d/m/Y H:i') ?? 'Lifetime / tidak kedaluwarsa' }}</p>@if($order->status==='active')
-<p><a href="{{ route('servers.console',$order) }}">Buka console server →</a></p>
+<p><a href="{{ route('servers.console',$order) }}">Buka console server →</a> · <a href="{{ route('servers.files',$order) }}">File manager →</a> · <a href="{{ route('servers.backups',$order) }}">Backup →</a> · <a href="{{ route('servers.databases',$order) }}">Database →</a></p>
 @if(auth()->user()->pterodactyl_client_api_key)
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">@foreach(['start'=>'Start','restart'=>'Restart','stop'=>'Stop'] as $signal=>$label)<form method="post" action="{{ route('servers.power',$order) }}">@csrf<input type="hidden" name="signal" value="{{ $signal }}"><button class="btn" type="submit">{{ $label }}</button></form>@endforeach</div>
 @else<p class="muted">Untuk console dan kontrol server, <a href="{{ route('client-api-key.show') }}">hubungkan Client API key</a> terlebih dahulu.</p>@endif
