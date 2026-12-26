@@ -57,31 +57,6 @@ class HostingOrderController extends Controller
         return back()->with('status', 'Server berhasil diaktifkan kembali.');
     }
 
-    public function destroy(HostingOrder $order, PterodactylApi $api): RedirectResponse
-    {
-        abort_unless(in_array($order->status, ['active', 'suspended', 'failed'], true), 422);
-        if ($order->pterodactyl_server_id) {
-            $api->deleteServer((int) $order->pterodactyl_server_id);
-        }
-        $oldServerId = $order->pterodactyl_server_id;
-        $order->forceFill([
-            'status' => 'cancelled',
-            'allocation_id' => null,
-            'pterodactyl_server_id' => null,
-            'server_identifier' => null,
-        ])->save();
-        AdminAuditLog::record('hosting_order.admin_deleted', $order, ['server_id' => $oldServerId]);
-        $order->user?->notify(new \App\Notifications\AccountActivityNotification([
-            'title' => 'Server dihapus admin',
-            'message' => 'Server '.$order->server_name.' telah dihapus dari hosting.',
-            'url' => route('orders.index'),
-            'order_id' => $order->id,
-            'status' => 'danger',
-        ]));
-
-        return redirect()->route('admin.orders.index')->with('status', 'Server berhasil dihapus.');
-    }
-
     public function show(HostingOrder $order): View
     {
         return view('admin.orders.show', ['order' => $order->load(['user', 'product', 'allocation'])]);
