@@ -99,14 +99,15 @@ class HostingOrderController extends Controller
             return $selected;
         }, 3);
 
+        $allowedNodeIds = array_values(array_unique(array_map(
+            'intval',
+            data_get($order->product_snapshot, 'allowed_node_ids', $order->product?->allowed_node_ids ?? [])
+        )));
+
         AdminAuditLog::record('hosting_order.allocation_manually_assigned', $order, [
             'allocation_id' => $allocation->pterodactyl_id,
             'node_id' => $allocation->node_pterodactyl_id,
-            'outside_product_allowlist' => ! in_array(
-                (int) $allocation->node_pterodactyl_id,
-                array_map('intval', $order->product?->allowed_node_ids ?? []),
-                true
-            ),
+            'outside_product_allowlist' => ! in_array((int) $allocation->node_pterodactyl_id, $allowedNodeIds, true),
         ]);
 
         $order->user?->notify(new \App\Notifications\AccountActivityNotification([
