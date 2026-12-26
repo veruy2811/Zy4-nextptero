@@ -32,6 +32,30 @@ class WalletServiceTest extends TestCase
         $this->assertDatabaseCount('wallet_transactions', 1);
     }
 
+    public function test_idempotency_key_cannot_be_reused_for_a_different_amount_or_operation(): void
+    {
+        $user = $this->makeUser('wallet-collision@example.test');
+        $service = app(WalletService::class);
+        $service->credit($user, 50000, 'shared-key', 'Original credit');
+
+        try {
+            $service->debit($user, 50000, 'shared-key', 'Different operation');
+            $this->fail('Expected an idempotency payload conflict.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('transaction', $exception->errors());
+        }
+
+        try {
+            $service->credit($user, 75000, 'shared-key', 'Different amount');
+            $this->fail('Expected an idempotency amount conflict.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('transaction', $exception->errors());
+        }
+
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
+        $this->assertDatabaseCount('wallet_transactions', 1);
+    }
+
     public function test_wallet_rejects_debit_that_would_make_balance_negative(): void
     {
         $user = $this->makeUser('negative@example.test');
@@ -40,7 +64,6 @@ class WalletServiceTest extends TestCase
             app(WalletService::class)->debit($user, 1000, 'test-debit-1', 'Insufficient debit');
             $this->fail('Expected insufficient balance validation.');
         } catch (ValidationException) {
-            // The failed mutation is rolled back atomically, including lazy wallet creation.
             $this->assertDatabaseMissing('wallets', ['user_id' => $user->id]);
             $this->assertDatabaseCount('wallet_transactions', 0);
         }

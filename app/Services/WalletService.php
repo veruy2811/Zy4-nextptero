@@ -48,27 +48,19 @@ class WalletService
         return DB::transaction(function () use ($user, $amount, $type, $idempotencyKey, $description, $referenceType, $referenceId): WalletTransaction {
             $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
-                if ($existing->wallet?->user_id !== $user->id) {
-                    throw ValidationException::withMessages(['transaction' => 'Kunci transaksi sudah digunakan.']);
-                }
-
-                return $existing;
+                return $this->resolveIdempotentRetry($existing, $user, $amount, $type);
             }
 
             Wallet::firstOrCreate(['user_id' => $user->id], ['balance' => 0]);
             $wallet = Wallet::where('user_id', $user->id)->lockForUpdate()->firstOrFail();
+
             // Re-check after taking the wallet lock so concurrent retries cannot double-apply.
             $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
-                if ($existing->wallet?->user_id !== $user->id) {
-                    throw ValidationException::withMessages(['transaction' => 'Kunci transaksi sudah digunakan.']);
-                }
-
-                return $existing;
+                return $this->resolveIdempotentRetry($existing, $user, $amount, $type);
             }
 
             $before = (int) $wallet->balance;
-
             if ($type === 'debit' && $before < $amount) {
                 throw ValidationException::withMessages(['balance' => 'Saldo wallet tidak mencukupi.']);
             }
@@ -93,5 +85,22 @@ class WalletService
                 'description' => $description,
             ]);
         }, 3);
+    }
+
+    private function resolveIdempotentRetry(
+        WalletTransaction $existing,
+        User $user,
+        int $amount,
+        string $type,
+    ): WalletTransaction {
+        if ($existing->wallet?->user_id !== $user->id
+            || $existing->type !== $type
+            || (int) $existing->amount !== $amount) {
+            throw ValidationException::withMessages([
+                'transaction' => 'Kunci idempotensi sudah digunakan untuk transaksi yang berbeda.',
+            ]);
+        }
+
+        return $existing;
     }
 }
