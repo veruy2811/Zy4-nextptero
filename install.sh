@@ -384,7 +384,9 @@ mv "$STAGE_DIR" "$APP_DIR"
 APP_DEPLOYED=1
 chown -R www-data:www-data "$APP_DIR"
 find "$APP_DIR" -type d -exec chmod 755 {} \;
-find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 775 {} \;
+chmod 640 "$APP_DIR/.env"
+find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750 {} \;
+find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640 {} \;
 
 say "Membuat virtual host Nginx terpisah..."
 NGINX_BACKUP="$BACKUP_DIR/nginx-$(date +%Y%m%d-%H%M%S)"
