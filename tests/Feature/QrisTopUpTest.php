@@ -50,7 +50,7 @@ class QrisTopUpTest extends TestCase
         $customer = $this->verifiedUser('customer@example.test');
         $other = $this->verifiedUser('other@example.test');
 
-        $this->actingAs($customer)->post('http://panel.zy4.test/wallet/topups', [
+        $this->actingAs($customer)->post('http://account.zy4.test/wallet/topups', [
             'amount' => 25000,
             'proof' => $this->image(),
         ])->assertRedirect();
@@ -61,9 +61,9 @@ class QrisTopUpTest extends TestCase
         Storage::disk('local')->assertExists($topup->proof_path);
         $this->assertDatabaseMissing('wallets', ['user_id' => $customer->id]);
 
-        $this->actingAs($customer)->get('http://panel.zy4.test/wallet/topups/'.$topup->id.'/proof')
+        $this->actingAs($customer)->get('http://account.zy4.test/wallet/topups/'.$topup->id.'/proof')
             ->assertOk();
-        $this->actingAs($other)->get('http://panel.zy4.test/wallet/topups/'.$topup->id.'/proof')
+        $this->actingAs($other)->get('http://account.zy4.test/wallet/topups/'.$topup->id.'/proof')
             ->assertNotFound();
     }
 
@@ -72,7 +72,7 @@ class QrisTopUpTest extends TestCase
         Storage::fake('local');
         $customer = $this->verifiedUser('no-qris@example.test');
 
-        $this->actingAs($customer)->post('http://panel.zy4.test/wallet/topups', [
+        $this->actingAs($customer)->post('http://account.zy4.test/wallet/topups', [
             'amount' => 25000,
             'proof' => $this->image(),
         ])->assertStatus(503);
@@ -85,7 +85,7 @@ class QrisTopUpTest extends TestCase
         Storage::fake('local');
         $admin = $this->verifiedUser('qris-admin@example.test', true);
 
-        $this->actingAs($admin)->put('http://panel.zy4.test/admin/topups/settings', [
+        $this->actingAs($admin)->put('http://account.zy4.test/admin/topups/settings', [
             'qris_owner_name' => 'ZY4 Store',
             'qris_instructions' => 'Scan lalu bayar.',
             'qris_image' => $this->image('qris.png'),
@@ -97,7 +97,7 @@ class QrisTopUpTest extends TestCase
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'qris.settings.updated']);
 
         $customer = $this->verifiedUser('qris-customer@example.test');
-        $this->actingAs($customer)->get('http://panel.zy4.test/wallet/qris')->assertOk();
+        $this->actingAs($customer)->get('http://account.zy4.test/wallet/qris')->assertOk();
     }
 
     public function test_admin_approval_credits_wallet_once_and_is_audited(): void
@@ -113,7 +113,7 @@ class QrisTopUpTest extends TestCase
             'proof_path' => $path,
         ]);
 
-        $url = 'http://panel.zy4.test/admin/topups/'.$topup->id.'/approve';
+        $url = 'http://account.zy4.test/admin/topups/'.$topup->id.'/approve';
         $this->actingAs($admin)->post($url)->assertRedirect();
         $this->post($url)->assertRedirect();
 
@@ -135,7 +135,7 @@ class QrisTopUpTest extends TestCase
             'status' => 'pending',
             'proof_path' => $path,
         ]);
-        $url = 'http://panel.zy4.test/admin/topups/'.$topup->id.'/reject';
+        $url = 'http://account.zy4.test/admin/topups/'.$topup->id.'/reject';
 
         $this->actingAs($admin)->post($url, ['admin_note' => ''])->assertSessionHasErrors('admin_note');
         $this->post($url, ['admin_note' => 'Nominal transfer tidak sesuai.'])->assertRedirect();
@@ -163,9 +163,9 @@ class QrisTopUpTest extends TestCase
         ]);
 
         $this->actingAs($customer)
-            ->post('http://panel.zy4.test/admin/topups/'.$topup->id.'/approve')
+            ->post('http://account.zy4.test/admin/topups/'.$topup->id.'/approve')
             ->assertForbidden();
-        $this->put('http://panel.zy4.test/admin/topups/settings', [
+        $this->put('http://account.zy4.test/admin/topups/settings', [
             'qris_owner_name' => 'Hacker',
         ])->assertForbidden();
 

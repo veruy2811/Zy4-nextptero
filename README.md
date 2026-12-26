@@ -105,7 +105,7 @@ ZY4 NextPtero adalah aplikasi Laravel terpisah. Pterodactyl tetap menjadi engine
 
 - Instalasi Pterodactyl yang sudah ada wajib tersedia di `/var/www/pterodactyl`.
 - Direktori aplikasi ZY4: `/var/www/zy4-nextptero`.
-- PHP 8.2+ / Laravel 11.
+- PHP 8.2+ / Laravel 12.
 - Database MySQL.
 - Nginx dengan dua virtual host terpisah.
 - SSL Let's Encrypt wajib menggunakan Certbot, termasuk pembaruan otomatis.
@@ -117,7 +117,8 @@ Installer wajib meminta tiga domain secara terpisah:
 | Fungsi | Contoh |
 |---|---|
 | Landing page publik | `zy4next.com` |
-| Customer dan admin panel | `panel.zy4next.com` |
+| Dashboard custom customer/admin | `account.zy4next.com` |
+| Panel Pterodactyl asli | `panel.zy4next.com` |
 
 Ketiga DNS harus mengarah ke IP server sebelum instalasi. Landing dan account menggunakan HTTPS dari Certbot. Domain panel Pterodactyl wajib sudah memiliki vhost dan HTTPS aktif; installer hanya memeriksa, tidak mengubah konfigurasi Pterodactyl. HTTP pada domain ZY4 diarahkan ke HTTPS.
 
@@ -153,7 +154,7 @@ Installer sedang dibangun dengan ketentuan:
 7. Mengatur MySQL, environment aplikasi, permission, dan service.
 8. Melakukan backup file/database ZY4 sebelum update dan menangani kegagalan dengan aman.
 
-### Perintah installer remote (gerbang rilis masih tertutup)\n\nPerintah yang ditargetkan:\n\n```bash\nsudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)\n```\n\nBisa dijalankan dari `/root`, `/home/<user>`, atau direktori lain. Tidak menjalankan `git clone`; installer mengunduh arsip GitHub Release bertag dan menyiapkan aplikasi di `/var/www/zy4-nextptero`. Installer terlebih dahulu mewajibkan Pterodactyl valid di `/var/www/pterodactyl`, meminta domain landing dan panel secara terpisah, memeriksa DNS, membuat virtual host Nginx terpisah, serta meminta sertifikat Let's Encrypt melalui Certbot untuk kedua domain. Backup privat dibuat sebelum update.\n\nScript sengaja menolak instalasi sampai release ditandai siap produksi melalui file `.zy4-release-ready`. File penanda ini hanya boleh dimasukkan setelah aplikasi, installer, migrasi, dan deployment lulus CI serta QA produksi.\n\n### Pratinjau pengembangan
+### Perintah installer remote (gerbang rilis masih tertutup)\n\nPerintah yang ditargetkan:\n\n```bash\nsudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)\n```\n\nBisa dijalankan dari `/root`, `/home/<user>`, atau direktori lain. Tidak menjalankan `git clone`; installer mengunduh arsip GitHub Release bertag dan menyiapkan aplikasi di `/var/www/zy4-nextptero`. Installer terlebih dahulu mewajibkan Pterodactyl valid di `/var/www/pterodactyl`, meminta domain landing, dashboard account, dan panel Pterodactyl secara terpisah, memeriksa DNS, membuat virtual host Nginx terpisah, serta meminta sertifikat Let's Encrypt melalui Certbot untuk domain landing dan account. Backup privat dibuat sebelum update.\n\nScript sengaja menolak instalasi sampai release ditandai siap produksi melalui file `.zy4-release-ready`. File penanda ini hanya boleh dimasukkan setelah aplikasi, installer, migrasi, dan deployment lulus CI serta QA produksi.\n\n### Pratinjau pengembangan
 
 ```bash
 git clone https://github.com/veruy2811/Zy4-nextptero.git

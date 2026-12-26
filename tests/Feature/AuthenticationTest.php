@@ -20,7 +20,7 @@ class AuthenticationTest extends TestCase
     {
         Notification::fake();
 
-        $response = $this->post('http://panel.zy4.test/register', [
+        $response = $this->post('http://account.zy4.test/register', [
             'name' => 'Customer One',
             'email' => 'Customer@Example.test',
             'password' => 'secure-password-123',
@@ -42,14 +42,14 @@ class AuthenticationTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $this->post('http://panel.zy4.test/login', [
+        $this->post('http://account.zy4.test/login', [
             'email' => $user->email,
             'password' => 'secure-password-123',
         ])->assertRedirect(route('panel.dashboard'));
 
         $this->assertAuthenticatedAs($user);
 
-        $this->post('http://panel.zy4.test/logout')->assertRedirect(route('panel.login'));
+        $this->post('http://account.zy4.test/logout')->assertRedirect(route('panel.login'));
         $this->assertGuest();
     }
 
@@ -58,7 +58,7 @@ class AuthenticationTest extends TestCase
         $user = User::create(['name' => 'Unverified', 'email' => 'unverified@example.test', 'password' => 'secure-password-123']);
 
         $this->actingAs($user)
-            ->get('http://panel.zy4.test/dashboard')
+            ->get('http://account.zy4.test/dashboard')
             ->assertRedirect(route('verification.notice'));
     }
 
@@ -83,7 +83,7 @@ class AuthenticationTest extends TestCase
         $user = User::create(['name' => 'Verify Me', 'email' => 'verify2@example.test', 'password' => 'secure-password-123']);
 
         $this->actingAs($user)
-            ->get('http://panel.zy4.test/verify-email/'.$user->id.'/'.sha1($user->email))
+            ->get('http://account.zy4.test/verify-email/'.$user->id.'/'.sha1($user->email))
             ->assertForbidden();
 
         $this->assertNull($user->fresh()->email_verified_at);
@@ -95,7 +95,7 @@ class AuthenticationTest extends TestCase
         $user = User::create(['name' => 'Resend', 'email' => 'resend@example.test', 'password' => 'secure-password-123']);
 
         $this->actingAs($user)
-            ->post('http://panel.zy4.test/email/verification-notification')
+            ->post('http://account.zy4.test/email/verification-notification')
             ->assertRedirect()
             ->assertSessionHas('status');
 
@@ -108,10 +108,10 @@ class AuthenticationTest extends TestCase
         User::create(['name' => 'Reset Me', 'email' => 'reset@example.test', 'password' => 'old-password-123']);
 
         $message = 'Jika email terdaftar, instruksi reset password akan dikirim.';
-        $this->post('http://panel.zy4.test/forgot-password', ['email' => 'reset@example.test'])
+        $this->post('http://account.zy4.test/forgot-password', ['email' => 'reset@example.test'])
             ->assertRedirect()
             ->assertSessionHas('status', $message);
-        $this->post('http://panel.zy4.test/forgot-password', ['email' => 'unknown@example.test'])
+        $this->post('http://account.zy4.test/forgot-password', ['email' => 'unknown@example.test'])
             ->assertRedirect()
             ->assertSessionHas('status', $message);
 
@@ -123,7 +123,7 @@ class AuthenticationTest extends TestCase
         $user = User::create(['name' => 'Reset Me', 'email' => 'reset2@example.test', 'password' => 'old-password-123']);
         $token = Password::createToken($user);
 
-        $this->post('http://panel.zy4.test/reset-password', [
+        $this->post('http://account.zy4.test/reset-password', [
             'token' => $token,
             'email' => $user->email,
             'password' => 'new-password-456',
@@ -138,7 +138,7 @@ class AuthenticationTest extends TestCase
     {
         $user = User::create(['name' => 'Reset Me', 'email' => 'reset3@example.test', 'password' => 'old-password-123']);
 
-        $this->post('http://panel.zy4.test/reset-password', [
+        $this->post('http://account.zy4.test/reset-password', [
             'token' => 'invalid-token',
             'email' => $user->email,
             'password' => 'new-password-456',
@@ -153,10 +153,10 @@ class AuthenticationTest extends TestCase
         $user = User::create(['name' => 'Throttle', 'email' => 'throttle@example.test', 'password' => 'correct-password-123']);
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->post('http://panel.zy4.test/login', ['email' => $user->email, 'password' => 'wrong-password']);
+            $this->post('http://account.zy4.test/login', ['email' => $user->email, 'password' => 'wrong-password']);
         }
 
-        $this->post('http://panel.zy4.test/login', ['email' => $user->email, 'password' => 'correct-password-123'])
+        $this->post('http://account.zy4.test/login', ['email' => $user->email, 'password' => 'correct-password-123'])
             ->assertSessionHasErrors('email');
 
         $this->assertGuest();
@@ -164,6 +164,6 @@ class AuthenticationTest extends TestCase
 
     public function test_guest_is_redirected_to_login_before_opening_dashboard(): void
     {
-        $this->get('http://panel.zy4.test/dashboard')->assertRedirect(route('panel.login'));
+        $this->get('http://account.zy4.test/dashboard')->assertRedirect(route('panel.login'));
     }
 }

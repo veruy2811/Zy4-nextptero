@@ -59,14 +59,14 @@ class ProductCatalogTest extends TestCase
     public function test_customer_cannot_open_admin_product_management(): void
     {
         $this->actingAs($this->user())
-            ->get('http://panel.zy4.test/admin/products')
+            ->get('http://account.zy4.test/admin/products')
             ->assertForbidden();
     }
 
     public function test_admin_can_create_a_product(): void
     {
         $this->actingAs($this->user(true))
-            ->post('http://panel.zy4.test/admin/products', [
+            ->post('http://account.zy4.test/admin/products', [
                 'name' => 'Discord Premium',
                 'slug' => 'discord-premium',
                 'description' => 'Discord bot hosting',

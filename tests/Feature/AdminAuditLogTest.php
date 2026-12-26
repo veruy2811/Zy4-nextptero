@@ -20,7 +20,7 @@ class AdminAuditLogTest extends TestCase
         ]);
         $admin->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
 
-        $this->actingAs($admin)->post('http://panel.zy4.test/admin/products', [
+        $this->actingAs($admin)->post('http://account.zy4.test/admin/products', [
             'name' => 'Audit Package',
             'slug' => 'audit-package',
             'description' => 'Test product',
