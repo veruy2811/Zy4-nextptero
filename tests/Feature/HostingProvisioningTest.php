@@ -246,6 +246,34 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame(323, $processed?->allocation_id);
     }
 
+    public function test_checkout_prefers_node_with_higher_admin_priority(): void
+    {
+        [$user, $product] = $this->fixture();
+        $product->update(['allowed_node_ids' => [10, 11]]);
+        PterodactylNode::create([
+            'pterodactyl_id' => 11,
+            'name' => 'Preferred Node',
+            'fqdn' => 'preferred.example.test',
+            'priority' => 500,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 322,
+            'node_pterodactyl_id' => 11,
+            'ip' => '192.0.2.11',
+            'port' => 25566,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $this->fakeSuccessfulPterodactylApi();
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Priority Server');
+
+        $this->assertSame(322, $order->allocation_id);
+        $this->assertSame('active', $order->status);
+    }
+
     public function test_checkout_refuses_allocations_outside_the_admin_node_allowlist(): void
     {
         [$user, $product] = $this->fixture();
