@@ -57,6 +57,8 @@ class InstallerSafetyTest extends TestCase
     {
         $script = file_get_contents(base_path('install.sh'));
 
+        $this->assertStringContainsString('chown -R root:www-data "$APP_DIR"', $script);
+        $this->assertStringContainsString('chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"', $script);
         $this->assertStringContainsString('chmod 640 "$APP_DIR/.env"', $script);
         $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750', $script);
         $this->assertStringContainsString('find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640', $script);
