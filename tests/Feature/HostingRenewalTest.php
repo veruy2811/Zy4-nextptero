@@ -194,4 +194,30 @@ class HostingRenewalTest extends TestCase
             ->assertExitCode(0);
     }
 
+
+    public function test_customer_cannot_create_a_second_renewal_while_reconciliation_is_pending(): void
+    {
+        [$user, $order] = $this->fixture('suspended');
+        Http::fake([
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::response(['errors' => [['detail' => 'Upstream timeout']]], 503),
+        ]);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('Expected ambiguous unsuspend result to require reconciliation.');
+        } catch (ValidationException) {
+            // Expected: the initial renewal remains reserved.
+        }
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('A second renewal must not be created while the first is pending.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('masih diproses', $exception->errors()['renewal'][0]);
+        }
+
+        $this->assertDatabaseCount('hosting_order_renewals', 1);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
 }
