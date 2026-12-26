@@ -56,15 +56,17 @@ class HostingProvisioningService
             }
 
             $allocation = PterodactylAllocation::query()
-                ->whereIn('node_pterodactyl_id', $eligibleNodeIds)
-                ->where('is_available', true)
-                ->where('is_assigned', false)
-                ->whereNotIn('pterodactyl_id', HostingOrder::query()
+                ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
+                ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $eligibleNodeIds)
+                ->where('pterodactyl_allocations.is_available', true)
+                ->where('pterodactyl_allocations.is_assigned', false)
+                ->whereNotIn('pterodactyl_allocations.pterodactyl_id', HostingOrder::query()
                     ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
+                    ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
                     ->select('allocation_id'))
-                ->orderBy('node_pterodactyl_id')
-                ->orderBy('port')
+                ->select('pterodactyl_allocations.*')
+                ->orderByDesc('pterodactyl_nodes.priority')
+                ->orderBy('pterodactyl_allocations.port')
                 ->lockForUpdate()
                 ->first();
 
@@ -128,34 +130,55 @@ class HostingProvisioningService
                 $snapshot = $this->snapshotFor($legacyProduct);
                 $locked->forceFill(['product_snapshot' => $snapshot])->save();
             }
-            $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
-            if ($allowedNodeIds === []) {
-                return null;
+
+            $reservedIds = HostingOrder::query()
+                ->where('id', '!=', $locked->id)
+                ->whereNotNull('allocation_id')
+                ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
+                ->select('allocation_id');
+
+            if ($locked->allocation_id) {
+                // Explicit admin assignment may override the product's Node allowlist.
+                $allocation = PterodactylAllocation::query()
+                    ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
+                    ->where('pterodactyl_allocations.pterodactyl_id', $locked->allocation_id)
+                    ->where('pterodactyl_allocations.is_available', true)
+                    ->where('pterodactyl_allocations.is_assigned', false)
+                    ->where('pterodactyl_nodes.is_available', true)
+                    ->where('pterodactyl_nodes.maintenance_mode', false)
+                    ->whereNotIn('pterodactyl_allocations.pterodactyl_id', $reservedIds)
+                    ->select('pterodactyl_allocations.*')
+                    ->lockForUpdate()
+                    ->first();
+            } else {
+                $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
+                if ($allowedNodeIds === []) {
+                    return null;
+                }
+
+                $eligibleNodeIds = PterodactylNode::query()
+                    ->whereIn('pterodactyl_id', $allowedNodeIds)
+                    ->where('is_available', true)
+                    ->where('maintenance_mode', false)
+                    ->pluck('pterodactyl_id')
+                    ->all();
+
+                if ($eligibleNodeIds === []) {
+                    return null;
+                }
+
+                $allocation = PterodactylAllocation::query()
+                    ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
+                    ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $eligibleNodeIds)
+                    ->where('pterodactyl_allocations.is_available', true)
+                    ->where('pterodactyl_allocations.is_assigned', false)
+                    ->whereNotIn('pterodactyl_allocations.pterodactyl_id', $reservedIds)
+                    ->select('pterodactyl_allocations.*')
+                    ->orderByDesc('pterodactyl_nodes.priority')
+                    ->orderBy('pterodactyl_allocations.port')
+                    ->lockForUpdate()
+                    ->first();
             }
-
-            $eligibleNodeIds = PterodactylNode::query()
-                ->whereIn('pterodactyl_id', $allowedNodeIds)
-                ->where('is_available', true)
-                ->where('maintenance_mode', false)
-                ->pluck('pterodactyl_id')
-                ->all();
-
-            if ($eligibleNodeIds === []) {
-                return null;
-            }
-
-            $allocation = PterodactylAllocation::query()
-                ->whereIn('node_pterodactyl_id', $eligibleNodeIds)
-                ->where('is_available', true)
-                ->where('is_assigned', false)
-                ->whereNotIn('pterodactyl_id', HostingOrder::query()
-                    ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
-                    ->select('allocation_id'))
-                ->orderBy('node_pterodactyl_id')
-                ->orderBy('port')
-                ->lockForUpdate()
-                ->first();
 
             if (! $allocation) {
                 return null;
