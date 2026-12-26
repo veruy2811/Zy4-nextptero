@@ -56,6 +56,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::post('/checkout/{product:slug}', [CheckoutController::class, 'store'])->middleware('throttle:5,10')->name('checkout.store');
             Route::get('/orders', [HostingOrderController::class, 'index'])->name('orders.index');
             Route::get('/orders/{order}', [HostingOrderController::class, 'show'])->name('orders.show');
+            Route::post('/orders/{order}/cancel', [HostingOrderController::class, 'cancelQueued'])->middleware('throttle:5,1')->name('orders.cancel');
             Route::post('/orders/{order}/renew', [HostingOrderController::class, 'renew'])->middleware('throttle:3,10')->name('orders.renew');
             Route::get('/servers', [HostingOrderController::class, 'servers'])->name('servers.index');
             Route::get('/settings/pterodactyl-client', [ClientApiKeyController::class, 'show'])->name('client-api-key.show');
