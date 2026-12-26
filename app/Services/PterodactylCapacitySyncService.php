@@ -69,6 +69,6 @@ class PterodactylCapacitySyncService
             Setting::put('pterodactyl_capacity_last_sync', $syncedAt->toIso8601String());
         }, 3);
 
-        return count($usage);
+        return PterodactylNode::query()->count();
     }
 }
