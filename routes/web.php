@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\\Support\\Facades\\Route;
+use Illuminate\Support\Facades\Route;
 
 Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
     Route::get('/', fn () => view('landing'))->name('landing');
