@@ -38,7 +38,10 @@ All three DNS records must resolve to the server before installation. The landin
 
 - Laravel application bootstrap and Composer manifest.
 - Separate host-based landing and custom account routes; the Pterodactyl hostname is reserved for the existing Pterodactyl application.
-- Initial custom landing and panel placeholder pages.
+- Custom customer/admin dashboard, product catalog, wallet and manual QRIS top-up approval.
+- Automatic checkout/provisioning using admin-allowed Nodes and free Allocations.
+- Customer server console, power, file manager, backups, databases, renewal and expiry suspension.
+- Initial admin account is created interactively by the installer when no admin exists.
 - Environment template and initial MySQL/runtime configuration.
 - Initial GitHub Actions workflow for Composer validation, PHP syntax checks, and tests.
 
