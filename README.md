@@ -47,7 +47,7 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 - File manager: list, edit, create folder, rename, delete, download, and upload using signed Wings URLs.
 - Backup create/restore/delete with package limits.
 - Database create/delete/password rotation with package limits.
-- Server renewal, expiry suspension, and stale provisioning recovery.
+- Server renewal, expiry suspension, stale provisioning recovery, and ambiguous renewal reconciliation.
 - In-app notifications for top-up decisions, provisioning, renewal, and expiry.
 
 ### Admin
@@ -91,7 +91,7 @@ The installer currently includes:
 - Rollback of application, database, Nginx, and cron changes on failure.
 - Two separate ZY4 Nginx virtual hosts and separate Certbot issuance.
 - Initial admin creation if no admin exists.
-- Laravel scheduler cron entry for expiry, provisioning recovery, and queued-order processing.
+- Laravel scheduler cron entry for expiry, provisioning recovery, ambiguous renewal recovery, and queued-order processing.
 
 Before opening the release gate, follow the full [production acceptance checklist](docs/PRODUCTION-ACCEPTANCE.md). A successful GitHub Actions run does **not** prove that the installer works on a real server; all checklist items must be completed and their results recorded on staging first.
 
@@ -117,6 +117,8 @@ The development preview does not configure production Nginx, DNS, Certbot, or th
 - Payment proof is stored privately and served only after authorization.
 - Client API keys are encrypted at rest and never sent to browser JavaScript.
 - Wallet changes are server-side, transactional, idempotent, and audited.
+- Installer keeps application source root-owned, restricts `.env` and private storage permissions, and configures HSTS/frame-protection headers.
+- Ambiguous Pterodactyl provisioning and renewal outcomes keep wallet debits reserved until automated reconciliation confirms the remote result.
 - Server operations are scoped to the authenticated owner and their Pterodactyl server.
 - Admin actions use authorization middleware and audit logging.
 
@@ -152,7 +154,7 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 - Top-up QRIS manual dengan bukti pembayaran, persetujuan/penolakan admin, alasan penolakan, ledger, dan audit.
 - Server pelanggan: start/stop/restart, statistik CPU/RAM/disk, console WebSocket, file manager upload/download/edit, backup, dan database.
 - Client API key pelanggan diverifikasi berdasarkan email Pterodactyl dan disimpan terenkripsi.
-- Renewal, suspend saat kedaluwarsa, dan notifikasi dalam aplikasi.
+- Renewal, recovery renewal timeout, suspend saat kedaluwarsa, dan notifikasi dalam aplikasi.
 - Admin: kelola produk, pelanggan, saldo wallet, top-up, pesanan, prioritas Node, Allocation manual, dan operasi suspend/unsuspend server.
 - Dashboard admin menampilkan pelanggan, antrean, server aktif, dan top-up yang menunggu review.
 - Installer meminta konfigurasi SMTP, menyiapkan admin pertama jika belum ada, scheduler, backup, dan rollback.
