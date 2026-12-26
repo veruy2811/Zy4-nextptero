@@ -23,7 +23,7 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 - Custom landing page and product catalog/detail pages.
 - Admin-configurable products, prices, billing terms, resource limits, Egg, Docker image, startup/environment, stock, and feature limits.
 - Customer registration, login, dashboard, order history, server list, and profile settings.
-- Customer profile name/email changes, email re-verification, and password changes requiring the current password.
+- Customer profile updates; email changes require current-password confirmation and re-verification, and password changes require current-password confirmation.
 - Wallet ledger with idempotent credits/debits and negative-balance protection.
 - Manual QRIS top-up: customer submits amount and payment proof; admin approves or rejects with a reason; wallet is credited only after approval.
 - Checkout debits wallet and creates an order with a unique external reference.
