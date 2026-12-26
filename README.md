@@ -63,7 +63,7 @@ The installer requires all three domains separately. It creates exactly two ZY4 
 ## Requirements
 
 - Existing Pterodactyl 1.x installation at \`/var/www/pterodactyl\`.
-- PHP 8.2+, Composer 2, MySQL, Nginx, and Certbot.
+- PHP 8.2+, Composer 2, MySQL, Nginx, Certbot, and an SMTP relay for account verification/password reset.
 - The installer detects the existing Pterodactyl installation and blocks Pterodactyl 2.x.
 - Customer console/file/backup/database controls require a Client API key from the customer's Pterodactyl account. The email must match the ZY4 account email.
 
@@ -81,6 +81,7 @@ It can be run from any working directory. It downloads a versioned GitHub Releas
 
 The installer currently includes:
 - Three-domain validation and DNS checks.
+- Interactive SMTP configuration for email verification and password recovery.
 - Pterodactyl 1.x compatibility check.
 - MySQL setup and migration, including localhost and 127.0.0.1 grants for the configured database host.
 - PHP-FPM and Nginx upload-size configuration with backup and rollback.
@@ -150,12 +151,12 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 - Renewal, suspend saat kedaluwarsa, dan notifikasi dalam aplikasi.
 - Admin: kelola produk, pelanggan, saldo wallet, top-up, pesanan, prioritas Node, Allocation manual, dan operasi suspend/unsuspend server.
 - Dashboard admin menampilkan pelanggan, antrean, server aktif, dan top-up yang menunggu review.
-- Installer menyiapkan admin pertama jika belum ada, scheduler, backup, dan rollback.
+- Installer meminta konfigurasi SMTP, menyiapkan admin pertama jika belum ada, scheduler, backup, dan rollback.
 
 ## Persyaratan
 
 - Pterodactyl 1.x yang sudah terpasang di \`/var/www/pterodactyl\`.
-- PHP 8.2+, Composer 2, MySQL, Nginx, dan Certbot.
+- PHP 8.2+, Composer 2, MySQL, Nginx, Certbot, dan SMTP relay untuk verifikasi email/reset password.
 - Pterodactyl 2.x ditolak oleh pemeriksaan kompatibilitas installer.
 - Fitur console, file, backup, dan database pelanggan membutuhkan Client API key dari akun Pterodactyl pelanggan. Email akun harus sama dengan email ZY4.
 
