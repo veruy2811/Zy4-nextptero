@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\HostingOrder;
 use App\Models\Setting;
+use App\Models\PterodactylNode;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -11,6 +12,26 @@ use RuntimeException;
 
 class PterodactylClientApi
 {
+
+    private function trustedWingsUrl(string $url): bool
+    {
+        if (! filter_var($url, FILTER_VALIDATE_URL)) {
+            return false;
+        }
+
+        $parts = parse_url($url);
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if (! in_array($scheme, ['http', 'https'], true) || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        $nodeTrusted = PterodactylNode::query()->whereRaw('LOWER(fqdn) = ?', [$host])->exists();
+        $panelHost = strtolower((string) parse_url((string) Setting::value('pterodactyl_url'), PHP_URL_HOST));
+
+        return $nodeTrusted || ($panelHost !== '' && hash_equals($panelHost, $host));
+    }
+
     private function request(User $user): PendingRequest
     {
         $baseUrl = Setting::value('pterodactyl_url');
@@ -124,13 +145,16 @@ class PterodactylClientApi
             ->throw()
             ->json('attributes.url');
 
-        if (! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
-            throw new RuntimeException('Pterodactyl tidak mengembalikan URL upload HTTPS yang valid.');
+        if (! is_string($url) || ! $this->trustedWingsUrl($url)) {
+            throw new RuntimeException('Pterodactyl tidak mengembalikan URL upload Wings yang tepercaya.');
         }
+
+        $separator = str_contains($url, '?') ? '&' : '?';
+        $uploadUrl = $url.$separator.'directory='.rawurlencode($directory);
 
         Http::timeout(120)
             ->attach('files', $file->getContent(), $file->getClientOriginalName())
-            ->post($url, ['directory' => $directory])
+            ->post($uploadUrl)
             ->throw();
     }
 
@@ -159,8 +183,8 @@ class PterodactylClientApi
     {
         $this->ownedOrder($user, $order);
         $url = $this->request($user)->get('servers/'.$order->server_identifier.'/files/download', ['file' => $path])->throw()->json('attributes.url');
-        if (! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
-            throw new RuntimeException('Pterodactyl tidak mengembalikan URL download HTTPS yang valid.');
+        if (! is_string($url) || ! $this->trustedWingsUrl($url)) {
+            throw new RuntimeException('Pterodactyl tidak mengembalikan URL download Wings yang tepercaya.');
         }
         return $url;
     }
