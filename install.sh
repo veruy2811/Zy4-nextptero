@@ -222,8 +222,8 @@ cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
 PHP_INI_TOUCHED=1
 set_php_ini() {
   local key="$1" value="$2"
-  if grep -Eq "^[;[:space:]]*$key[[:space:]]*=" "$PHP_INI_FILE"; then
-    sed -i -E "s#^[;[:space:]]*$key[[:space:]]*=.*#$key = $value#" "$PHP_INI_FILE"
+  if grep -Eq "^[;[:space:]]*${key}[[:space:]]*=" "$PHP_INI_FILE"; then
+    sed -i -E "s#^[;[:space:]]*${key}[[:space:]]*=.*#${key} = ${value}#" "$PHP_INI_FILE"
   else
     printf '\n%s = %s\n' "$key" "$value" >> "$PHP_INI_FILE"
   fi
