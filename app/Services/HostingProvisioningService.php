@@ -68,19 +68,15 @@ class HostingProvisioningService
                 ->lockForUpdate()
                 ->first();
 
-            if (! $allocation) {
-                throw ValidationException::withMessages(['allocation' => 'Allocation kosong pada Node yang diizinkan. Silakan hubungi admin.']);
-            }
-
             $order = HostingOrder::create([
                 'uuid' => (string) Str::uuid(),
                 'user_id' => $user->id,
                 'product_id' => $lockedProduct->id,
-                'allocation_id' => $allocation->pterodactyl_id,
+                'allocation_id' => $allocation?->pterodactyl_id,
                 'server_name' => trim($serverName),
                 'amount' => (int) $lockedProduct->price,
                 'billing_period' => $lockedProduct->billing_period,
-                'status' => 'provisioning',
+                'status' => $allocation ? 'provisioning' : 'queued',
             ]);
 
             $this->wallet->debit(
@@ -99,6 +95,85 @@ class HostingProvisioningService
             return $order;
         }, 3);
 
+        if ($order->status === 'queued') {
+            $user->notify(new \\App\\Notifications\\AccountActivityNotification([
+                'title' => 'Pesanan masuk antrean',
+                'message' => 'Allocation pada Node yang diizinkan sedang penuh. Pesanan akan diproses otomatis saat port tersedia.',
+                'url' => route('orders.show', $order),
+                'order_id' => $order->id,
+                'status' => 'warning',
+            ]));
+
+            return $order->refresh();
+        }
+
+        return $this->provisionOrder($order, $user);
+    }
+
+    public function processQueuedOrder(HostingOrder $order): ?HostingOrder
+    {
+        $reserved = DB::transaction(function () use ($order): ?HostingOrder {
+            $locked = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->first();
+            if (! $locked || $locked->status !== 'queued') {
+                return null;
+            }
+
+            $product = Product::query()->whereKey($locked->product_id)->first();
+            if (! $product || ! $product->is_active) {
+                return null;
+            }
+
+            $allowedNodeIds = array_values(array_unique(array_map('intval', $product->allowed_node_ids ?? [])));
+            if ($allowedNodeIds === []) {
+                return null;
+            }
+
+            $eligibleNodeIds = PterodactylNode::query()
+                ->whereIn('pterodactyl_id', $allowedNodeIds)
+                ->where('is_available', true)
+                ->where('maintenance_mode', false)
+                ->pluck('pterodactyl_id')
+                ->all();
+
+            if ($eligibleNodeIds === []) {
+                return null;
+            }
+
+            $allocation = PterodactylAllocation::query()
+                ->whereIn('node_pterodactyl_id', $eligibleNodeIds)
+                ->where('is_available', true)
+                ->where('is_assigned', false)
+                ->whereNotIn('pterodactyl_id', HostingOrder::query()
+                    ->whereNotNull('allocation_id')
+                    ->whereIn('status', ['provisioning', 'active'])
+                    ->select('allocation_id'))
+                ->orderBy('node_pterodactyl_id')
+                ->orderBy('port')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $allocation) {
+                return null;
+            }
+
+            $locked->forceFill([
+                'allocation_id' => $allocation->pterodactyl_id,
+                'status' => 'provisioning',
+                'provisioning_error' => null,
+            ])->save();
+
+            return $locked->fresh();
+        }, 3);
+
+        if (! $reserved) {
+            return null;
+        }
+
+        return $this->provisionOrder($reserved, $reserved->user);
+    }
+
+    private function provisionOrder(HostingOrder $order, User $user): HostingOrder
+    {
         $createdServerId = null;
 
         try {
