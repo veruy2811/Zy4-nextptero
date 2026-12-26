@@ -276,6 +276,10 @@ else
 fi
 
 say "Menyiapkan MySQL database dan user..."
+if [[ ! -f "$APP_DIR/.env" ]]; then
+  EXISTING_DB_USER_COUNT="$(mysql -Nse "SELECT COUNT(*) FROM mysql.user WHERE User='$DB_USER' AND Host IN ('localhost','127.0.0.1')")"
+  [[ "$EXISTING_DB_USER_COUNT" == "0" ]] || die "User MySQL $DB_USER sudah ada. Pilih DB user lain agar kredensial layanan lain tidak tertimpa."
+fi
 DB_TOUCHED=1
 mysql -e "CREATE DATABASE IF NOT EXISTS $DB_NAME CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 mysql -e "CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
