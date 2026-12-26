@@ -29,7 +29,7 @@ class ServerResourceController extends Controller
     {
         $this->authorizeOrder($request, $order);
         $validated = $request->validate(['name' => ['nullable', 'string', 'max:191']]);
-        $limit = (int) ($order->product?->backup_limit ?? 0);
+        $limit = (int) data_get($order->product_snapshot, 'backup_limit', $order->product?->backup_limit ?? 0);
         $count = count($api->backups($request->user(), $order));
         if ($limit < 1 || $count >= $limit) {
             throw ValidationException::withMessages(['backup' => 'Batas backup paket sudah tercapai atau tidak tersedia.']);
@@ -76,7 +76,7 @@ class ServerResourceController extends Controller
             'database' => ['required', 'string', 'min:3', 'max:48', 'regex:/^[A-Za-z0-9_-]+$/'],
             'remote' => ['required', 'string', 'max:191', 'regex:/^[\w\-\/.%:]+$/'],
         ]);
-        $limit = (int) ($order->product?->database_limit ?? 0);
+        $limit = (int) data_get($order->product_snapshot, 'database_limit', $order->product?->database_limit ?? 0);
         $count = count($api->databases($request->user(), $order));
         if ($limit < 1 || $count >= $limit) {
             throw ValidationException::withMessages(['database' => 'Batas database paket sudah tercapai atau tidak tersedia.']);

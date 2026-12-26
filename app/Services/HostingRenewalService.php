@@ -43,7 +43,7 @@ class HostingRenewalService
                 throw ValidationException::withMessages(['renewal' => 'Paket lifetime tidak memerlukan perpanjangan.']);
             }
 
-            $amount = (int) $locked->product->price;
+            $amount = (int) $locked->amount;
             $previousExpiry = $locked->expires_at;
             $base = $previousExpiry->isFuture() ? $previousExpiry->copy() : now();
             $newExpiry = $this->addPeriod($base, $locked->billing_period);

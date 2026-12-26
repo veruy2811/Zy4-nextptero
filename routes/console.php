@@ -229,3 +229,30 @@ Artisan::command('zy4:process-provisioning-queue', function (\App\Services\Hosti
 })->purpose('Process queued hosting orders when allowed-node allocations become available.');
 
 Schedule::command('zy4:process-provisioning-queue')->everyMinute()->withoutOverlapping();
+
+
+Artisan::command('zy4:process-queued-orders {--limit=20 : Maximum orders to process in one run}', function (HostingProvisioningService $provisioning): void {
+    $limit = min(100, max(1, (int) $this->option('limit')));
+    $orders = HostingOrder::query()
+        ->where('status', 'queued')
+        ->oldest()
+        ->limit($limit)
+        ->get();
+
+    $processed = 0;
+    foreach ($orders as $order) {
+        try {
+            $result = $provisioning->processQueuedOrder($order);
+            if ($result?->status === 'active') {
+                $processed++;
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->warn('Order '.$order->uuid.' gagal diproses: '.$exception->getMessage());
+        }
+    }
+
+    $this->info($processed.' queued order berhasil diproses.');
+})->purpose('Memproses antrean server saat Allocation tersedia.');
+
+Schedule::command('zy4:process-queued-orders')->everyMinute()->withoutOverlapping();

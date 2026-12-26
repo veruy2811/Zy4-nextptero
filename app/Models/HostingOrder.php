@@ -10,7 +10,7 @@ class HostingOrder extends Model
     protected $fillable = [
         'uuid', 'user_id', 'product_id', 'allocation_id', 'pterodactyl_server_id',
         'server_identifier', 'server_name', 'amount', 'billing_period', 'status',
-        'expires_at', 'provisioning_error', 'metadata',
+        'expires_at', 'provisioning_error', 'metadata', 'product_snapshot',
     ];
 
     protected function casts(): array
@@ -19,6 +19,7 @@ class HostingOrder extends Model
             'amount' => 'integer',
             'expires_at' => 'datetime',
             'metadata' => 'array',
+            'product_snapshot' => 'array',
         ];
     }
 

@@ -77,6 +77,24 @@ class HostingProvisioningService
                 'amount' => (int) $lockedProduct->price,
                 'billing_period' => $lockedProduct->billing_period,
                 'status' => $allocation ? 'provisioning' : 'queued',
+                'product_snapshot' => [
+                    'name' => $lockedProduct->name,
+                    'price' => (int) $lockedProduct->price,
+                    'billing_period' => $lockedProduct->billing_period,
+                    'ram_mb' => (int) $lockedProduct->ram_mb,
+                    'disk_mb' => (int) $lockedProduct->disk_mb,
+                    'cpu_percent' => (int) $lockedProduct->cpu_percent,
+                    'io_weight' => (int) $lockedProduct->io_weight,
+                    'backup_limit' => (int) $lockedProduct->backup_limit,
+                    'database_limit' => (int) $lockedProduct->database_limit,
+                    'allocation_limit' => (int) $lockedProduct->allocation_limit,
+                    'egg_uuid' => $lockedProduct->egg_uuid,
+                    'docker_image' => $lockedProduct->docker_image,
+                    'startup' => $lockedProduct->startup,
+                    'environment' => $lockedProduct->environment ?? [],
+                    'feature_flags' => $lockedProduct->feature_flags ?? [],
+                    'allowed_node_ids' => $allowedNodeIds,
+                ],
             ]);
 
             $this->wallet->debit(
@@ -118,12 +136,8 @@ class HostingProvisioningService
                 return null;
             }
 
-            $product = Product::query()->whereKey($locked->product_id)->first();
-            if (! $product || ! $product->is_active) {
-                return null;
-            }
-
-            $allowedNodeIds = array_values(array_unique(array_map('intval', $product->allowed_node_ids ?? [])));
+            $snapshot = $locked->product_snapshot ?? [];
+            $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
             if ($allowedNodeIds === []) {
                 return null;
             }
@@ -145,7 +159,7 @@ class HostingProvisioningService
                 ->where('is_assigned', false)
                 ->whereNotIn('pterodactyl_id', HostingOrder::query()
                     ->whereNotNull('allocation_id')
-                    ->whereIn('status', ['provisioning', 'active'])
+                    ->whereIn('status', ['provisioning', 'active', 'suspended'])
                     ->select('allocation_id'))
                 ->orderBy('node_pterodactyl_id')
                 ->orderBy('port')
@@ -177,8 +191,8 @@ class HostingProvisioningService
         $createdServerId = null;
 
         try {
-            $product = $order->product;
-            $egg = PterodactylEgg::query()->where('uuid', $product->egg_uuid)->firstOrFail();
+            $snapshot = $order->product_snapshot ?? [];
+            $egg = PterodactylEgg::query()->where('uuid', $snapshot['egg_uuid'] ?? null)->firstOrFail();
             $pteroUserId = $this->api->findOrCreateUser($user->name, $user->email);
             $allocation = PterodactylAllocation::query()->where('pterodactyl_id', $order->allocation_id)->firstOrFail();
             $variables = [];
@@ -191,27 +205,27 @@ class HostingProvisioningService
                 }
             }
 
-            $variables = array_replace($variables, $product->environment ?? []);
+            $variables = array_replace($variables, $snapshot['environment'] ?? []);
             $server = $this->api->createServer([
                 'external_id' => $order->uuid,
                 'name' => $order->server_name,
                 'user' => $pteroUserId,
                 'egg' => (int) $egg->pterodactyl_id,
-                'docker_image' => $product->docker_image ?: $egg->docker_image,
-                'startup' => $product->startup ?: $egg->startup,
+                'docker_image' => ($snapshot['docker_image'] ?? null) ?: $egg->docker_image,
+                'startup' => ($snapshot['startup'] ?? null) ?: $egg->startup,
                 'environment' => $variables,
                 'limits' => [
-                    'memory' => (int) $product->ram_mb,
+                    'memory' => (int) ($snapshot['ram_mb'] ?? 0),
                     'swap' => 0,
-                    'disk' => (int) $product->disk_mb,
-                    'io' => (int) $product->io_weight,
-                    'cpu' => (int) $product->cpu_percent,
+                    'disk' => (int) ($snapshot['disk_mb'] ?? 0),
+                    'io' => (int) ($snapshot['io_weight'] ?? 500),
+                    'cpu' => (int) ($snapshot['cpu_percent'] ?? 0),
                     'oom_disabled' => false,
                 ],
                 'feature_limits' => [
-                    'databases' => (int) $product->database_limit,
-                    'allocations' => (int) $product->allocation_limit,
-                    'backups' => (int) $product->backup_limit,
+                    'databases' => (int) ($snapshot['database_limit'] ?? 0),
+                    'allocations' => (int) ($snapshot['allocation_limit'] ?? 1),
+                    'backups' => (int) ($snapshot['backup_limit'] ?? 0),
                 ],
                 'allocation' => ['default' => (int) $allocation->pterodactyl_id],
                 'start_on_completion' => true,
@@ -228,7 +242,7 @@ class HostingProvisioningService
 
             AdminAuditLog::record('hosting_order.provisioned', $order, [
                 'customer_id' => $user->id,
-                'product_id' => $product->id,
+                'product_id' => $order->product_id,
                 'node_id' => $allocation->node_pterodactyl_id,
                 'allocation_id' => $allocation->pterodactyl_id,
                 'pterodactyl_server_id' => $createdServerId,
