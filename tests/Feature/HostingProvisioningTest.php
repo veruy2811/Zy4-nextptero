@@ -159,8 +159,11 @@ class HostingProvisioningTest extends TestCase
             return Http::response([], 500);
         });
 
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Broken Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
         try {
-            app(HostingProvisioningService::class)->purchase($user, $product, 'Broken Server');
+            app(HostingProvisioningService::class)->processQueuedOrder($order);
             $this->fail('Expected provisioning to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('provisioning', $exception->errors());
@@ -212,6 +215,8 @@ class HostingProvisioningTest extends TestCase
         });
 
         $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Recovered Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+        $order = app(HostingProvisioningService::class)->processQueuedOrder($order);
 
         $this->assertSame('active', $order->status);
         $this->assertSame(901, $order->pterodactyl_server_id);
@@ -250,8 +255,11 @@ class HostingProvisioningTest extends TestCase
             return Http::response([], 500);
         });
 
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Delayed Visibility Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
         try {
-            app(HostingProvisioningService::class)->purchase($user, $product, 'Delayed Visibility Server');
+            app(HostingProvisioningService::class)->processQueuedOrder($order);
             $this->fail('Expected ambiguous provisioning to require delayed recovery.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('provisioning', $exception->errors());
@@ -294,8 +302,11 @@ class HostingProvisioningTest extends TestCase
             return Http::response([], 500);
         });
 
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Uncertain Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
         try {
-            app(HostingProvisioningService::class)->purchase($user, $product, 'Uncertain Server');
+            app(HostingProvisioningService::class)->processQueuedOrder($order);
             $this->fail('Expected reconciliation to be required.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('provisioning', $exception->errors());
