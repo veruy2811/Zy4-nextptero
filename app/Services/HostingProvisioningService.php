@@ -96,7 +96,7 @@ class HostingProvisioningService
         }, 3);
 
         if ($order->status === 'queued') {
-            $user->notify(new \App\\Notifications\\AccountActivityNotification([
+            $user->notify(new \App\Notifications\AccountActivityNotification([
                 'title' => 'Pesanan masuk antrean',
                 'message' => 'Allocation pada Node yang diizinkan sedang penuh. Pesanan akan diproses otomatis saat port tersedia.',
                 'url' => route('orders.show', $order),
