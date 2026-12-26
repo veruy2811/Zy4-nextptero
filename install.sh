@@ -12,7 +12,8 @@ readonly APP_DIR="/var/www/zy4-nextptero"
 readonly BACKUP_DIR="/var/backups/zy4-nextptero"
 readonly NGINX_AVAILABLE="/etc/nginx/sites-available"
 readonly NGINX_ENABLED="/etc/nginx/sites-enabled"
-readonly WORK_DIR="$(mktemp -d -t zy4-install.XXXXXX)"
+WORK_DIR="$(mktemp -d -t zy4-install.XXXXXX)"
+readonly WORK_DIR
 readonly LOG_FILE="/var/log/zy4-nextptero-install.log"
 
 LANDING_DOMAIN=""
