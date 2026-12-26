@@ -166,7 +166,7 @@ class HostingProvisioningTest extends TestCase
             }
 
             if ($request->method() === 'POST' && str_ends_with($path, '/servers')) {
-                return Http::response(['errors' => [['detail' => 'Node unavailable']]], 503);
+                return Http::response(['errors' => [['detail' => 'Invalid server configuration']]], 422);
             }
 
             return Http::response([], 500);
@@ -235,6 +235,46 @@ class HostingProvisioningTest extends TestCase
             'type' => 'credit',
             'description' => 'Refund otomatis karena provisioning gagal',
         ]);
+    }
+
+    public function test_checkout_holds_debit_after_ambiguous_server_create_even_if_immediate_lookup_is_empty(): void
+    {
+        [$user, $product] = $this->fixture();
+
+        Http::fake(function ($request) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/users')) {
+                return Http::response(['data' => []]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
+                return Http::response(['attributes' => ['id' => 77]], 201);
+            }
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/servers')) {
+                return Http::response(['data' => []]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/servers')) {
+                return Http::response(['errors' => [['detail' => 'Gateway timeout']]], 504);
+            }
+
+            return Http::response([], 500);
+        });
+
+        try {
+            app(HostingProvisioningService::class)->purchase($user, $product, 'Delayed Visibility Server');
+            $this->fail('Expected ambiguous provisioning to require delayed recovery.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('provisioning', $exception->errors());
+        }
+
+        $order = HostingOrder::query()->firstOrFail();
+        $this->assertSame('provisioning', $order->status);
+        $this->assertSame(321, $order->allocation_id);
+        $this->assertSame(35000, $user->wallet()->value('balance'));
+        $this->assertNotEmpty($order->provisioning_error);
     }
 
     public function test_checkout_does_not_refund_when_pterodactyl_outcome_cannot_be_verified(): void
