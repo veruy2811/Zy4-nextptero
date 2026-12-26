@@ -19,12 +19,19 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
-        $data = $request->validate([
+        $emailChanged = $request->input('email') !== strtolower($user->email);
+
+        $rules = [
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
-        ]);
+        ];
+        if ($emailChanged) {
+            $rules['current_password'] = ['required', 'current_password'];
+        }
 
-        $emailChanged = strtolower($data['email']) !== strtolower($user->email);
+        $data = $request->validate($rules, [
+            'current_password.required' => 'Password saat ini wajib diisi untuk mengubah alamat email.',
+        ]);
         $user->forceFill([
             'name' => trim($data['name']),
             'email' => strtolower(trim($data['email'])),
