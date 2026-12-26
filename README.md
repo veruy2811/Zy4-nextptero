@@ -136,15 +136,20 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 ## Fitur yang sudah dibuat
 
 - Landing page custom, katalog, detail produk, dan dashboard customer/admin.
+- Pengaturan profil pelanggan: ubah nama/email, verifikasi ulang email, dan ubah password dengan verifikasi password saat ini.
 - Admin mengatur nama/harga produk, periode tagihan, resource, Egg, Docker image, startup/environment, stok, backup, database, dan batas fitur.
 - Sinkronisasi Egg beserta variabel, Node, dan Allocation Pterodactyl.
 - Admin memilih Node yang boleh dipakai tiap produk; Allocation dipilih otomatis dari Node yang diizinkan.
+- Penempatan server memperhitungkan sisa RAM dan disk; prioritas Node menjadi penentu saat kapasitas seimbang.
+- Pesanan masuk antrean otomatis jika Allocation atau kapasitas belum tersedia; worker mencoba kembali setiap menit.
+- Admin dapat menetapkan Allocation manual untuk pesanan antrean, termasuk override allowlist dengan audit log.
 - Checkout wallet, order, provisioning otomatis, refund jika gagal, dan recovery jika proses provisioning terhenti.
 - Top-up QRIS manual dengan bukti pembayaran, persetujuan/penolakan admin, alasan penolakan, ledger, dan audit.
 - Server pelanggan: start/stop/restart, statistik CPU/RAM/disk, console WebSocket, file manager upload/download/edit, backup, dan database.
 - Client API key pelanggan diverifikasi berdasarkan email Pterodactyl dan disimpan terenkripsi.
 - Renewal, suspend saat kedaluwarsa, dan notifikasi dalam aplikasi.
-- Admin: kelola produk, pelanggan, saldo wallet, top-up, pesanan, dan operasi suspend/unsuspend server.
+- Admin: kelola produk, pelanggan, saldo wallet, top-up, pesanan, prioritas Node, Allocation manual, dan operasi suspend/unsuspend server.
+- Dashboard admin menampilkan pelanggan, antrean, server aktif, dan top-up yang menunggu review.
 - Installer menyiapkan admin pertama jika belum ada, scheduler, backup, dan rollback.
 
 ## Persyaratan
