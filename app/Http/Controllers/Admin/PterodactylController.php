@@ -126,7 +126,7 @@ class PterodactylController extends Controller
             AdminAuditLog::record('pterodactyl.nodes.synced', null, ['nodes' => count($catalog)]);
 
             return back()->with('status', count($catalog).' Node berhasil disinkronkan. Belum ada resource Pterodactyl yang diubah.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             AdminAuditLog::record('pterodactyl.nodes.sync_failed', null, [
                 'error' => mb_substr($exception->getMessage(), 0, 300),
             ]);
