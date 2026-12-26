@@ -8,6 +8,7 @@ use App\Models\PterodactylEgg;
 use App\Models\PterodactylNode;
 use App\Models\Setting;
 use App\Services\PterodactylApi;
+use App\Services\PterodactylCapacitySyncService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class PterodactylController extends Controller
             'nodes' => PterodactylNode::query()->where('is_available', true)->orderByDesc('priority')->orderBy('name')->get(),
             'nodeCount' => PterodactylNode::query()->where('is_available', true)->count(),
             'lastNodeSync' => Setting::value('pterodactyl_nodes_last_sync'),
+            'lastCapacitySync' => Setting::value('pterodactyl_capacity_last_sync'),
             'allocationCount' => \App\Models\PterodactylAllocation::query()->where('is_available', true)->where('is_assigned', false)->count(),
             'lastAllocationSync' => Setting::value('pterodactyl_allocations_last_sync'),
         ]);
@@ -107,34 +109,12 @@ class PterodactylController extends Controller
         return back()->with('status', 'Prioritas Node berhasil disimpan. Nilai lebih tinggi akan dipilih lebih dahulu.');
     }
 
-    public function syncNodes(PterodactylApi $api): RedirectResponse
+    public function syncNodes(PterodactylApi $api, PterodactylCapacitySyncService $capacitySync): RedirectResponse
     {
         try {
             $remoteNodes = $api->nodes();
             $remoteServers = $api->servers();
-            $managedOrders = \App\Models\HostingOrder::query()
-                ->whereIn('status', ['provisioning', 'active', 'suspended'])
-                ->get(['uuid', 'pterodactyl_server_id']);
-            $managedExternalIds = $managedOrders->pluck('uuid')->all();
-            $managedServerIds = $managedOrders->pluck('pterodactyl_server_id')->filter()->map(fn ($id) => (int) $id)->all();
-            $externalUsage = [];
-
-            foreach ($remoteServers as $server) {
-                if (in_array((string) ($server['external_id'] ?? ''), $managedExternalIds, true)
-                    || in_array((int) ($server['id'] ?? 0), $managedServerIds, true)) {
-                    continue;
-                }
-
-                $nodeId = (int) ($server['node'] ?? 0);
-                if ($nodeId < 1) {
-                    continue;
-                }
-
-                $externalUsage[$nodeId]['memory'] = ($externalUsage[$nodeId]['memory'] ?? 0)
-                    + max(0, (int) data_get($server, 'limits.memory', 0));
-                $externalUsage[$nodeId]['disk'] = ($externalUsage[$nodeId]['disk'] ?? 0)
-                    + max(0, (int) data_get($server, 'limits.disk', 0));
-            }
+            $externalUsage = $capacitySync->aggregate($remoteServers);
 
             $catalog = [];
 
@@ -173,6 +153,7 @@ class PterodactylController extends Controller
                     );
                 }
                 Setting::put('pterodactyl_nodes_last_sync', now()->toIso8601String());
+                Setting::put('pterodactyl_capacity_last_sync', now()->toIso8601String());
             });
 
             AdminAuditLog::record('pterodactyl.nodes.synced', null, ['nodes' => count($catalog)]);

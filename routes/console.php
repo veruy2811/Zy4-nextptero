@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Hash;
 use App\Services\WalletService;
 use Illuminate\Support\Facades\DB;
 use App\Models\Product;
+use App\Models\Setting;
+use App\Services\PterodactylCapacitySyncService;
 
 Artisan::command('zy4:about', function (): void {
     $this->info('ZY4 NextPtero application bootstrap is installed.');
@@ -54,6 +56,28 @@ Artisan::command('zy4:expire-servers', function (PterodactylApi $api): void {
 })->purpose('Suspend server hosting yang sudah melewati masa aktif.');
 
 Schedule::command('zy4:expire-servers')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('zy4:sync-pterodactyl-capacity', function (PterodactylCapacitySyncService $capacitySync): int {
+    if (! filled(Setting::value('pterodactyl_url')) || ! filled(Setting::value('pterodactyl_api_key'))) {
+        $this->info('Sinkronisasi kapasitas dilewati: API Pterodactyl belum dikonfigurasi.');
+        return 0;
+    }
+
+    try {
+        $nodes = $capacitySync->sync();
+        $this->info('Kapasitas server eksternal berhasil disinkronkan untuk '.$nodes.' Node.');
+
+        return 0;
+    } catch (Throwable $exception) {
+        report($exception);
+        $this->error('Sinkronisasi kapasitas Pterodactyl gagal. Snapshot sebelumnya tetap digunakan.');
+
+        return 1;
+    }
+})->purpose('Refresh reservasi RAM dan disk dari server Pterodactyl di luar ZY4.');
+
+Schedule::command('zy4:sync-pterodactyl-capacity')->everyFiveMinutes()->withoutOverlapping();
+
 
 
 Artisan::command('zy4:admin:create {--ensure : Skip prompts when an admin already exists}', function (): void {

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\HostingOrder;
 use App\Models\PterodactylEgg;
 use App\Models\PterodactylNode;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -251,6 +253,157 @@ class PterodactylIntegrationTest extends TestCase
         $this->assertSame('Existing Node', $node->name);
         $this->assertSame(8192, $node->external_used_memory_mb);
         $this->assertSame(40960, $node->external_used_disk_mb);
+    }
+
+    public function test_scheduled_capacity_command_refreshes_external_server_usage(): void
+    {
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Singapore-01',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('g', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/servers*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 56,
+                        'external_id' => 'manual-server-56',
+                        'node' => 10,
+                        'limits' => ['memory' => 8192, 'disk' => 51200],
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+        ]);
+
+        $this->artisan('zy4:sync-pterodactyl-capacity')->assertExitCode(0);
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame(8192, $node->external_used_memory_mb);
+        $this->assertSame(51200, $node->external_used_disk_mb);
+        $this->assertNotNull(Setting::value('pterodactyl_capacity_last_sync'));
+    }
+
+    public function test_scheduled_capacity_command_keeps_previous_snapshot_when_api_fails(): void
+    {
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Singapore-01',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'external_used_memory_mb' => 4096,
+            'external_used_disk_mb' => 20480,
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('h', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/servers*' => Http::response(['errors' => [['detail' => 'Forbidden']]], 403),
+        ]);
+
+        $this->artisan('zy4:sync-pterodactyl-capacity')->assertExitCode(1);
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame(4096, $node->external_used_memory_mb);
+        $this->assertSame(20480, $node->external_used_disk_mb);
+        $this->assertNull(Setting::value('pterodactyl_capacity_last_sync'));
+    }
+
+    public function test_scheduled_capacity_sync_does_not_double_count_zy4_managed_servers(): void
+    {
+        $customer = User::create([
+            'name' => 'Managed Customer',
+            'email' => 'managed-customer@example.test',
+            'password' => 'password',
+        ]);
+        $product = Product::create([
+            'name' => 'Managed Package',
+            'slug' => 'managed-package',
+            'price' => 10000,
+        ]);
+        HostingOrder::create([
+            'uuid' => 'managed-order-uuid',
+            'user_id' => $customer->id,
+            'product_id' => $product->id,
+            'pterodactyl_server_id' => 55,
+            'server_identifier' => 'managed55',
+            'server_name' => 'Managed Server',
+            'amount' => 10000,
+            'billing_period' => 'monthly',
+            'status' => 'active',
+        ]);
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Singapore-01',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('i', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/servers*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 55,
+                        'external_id' => 'managed-order-uuid',
+                        'node' => 10,
+                        'limits' => ['memory' => 8192, 'disk' => 51200],
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+        ]);
+
+        $this->artisan('zy4:sync-pterodactyl-capacity')->assertExitCode(0);
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame(0, $node->external_used_memory_mb);
+        $this->assertSame(0, $node->external_used_disk_mb);
+    }
+
+    public function test_unlimited_external_server_limits_reserve_the_entire_node_capacity(): void
+    {
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Singapore-01',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('j', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/servers*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 57,
+                        'external_id' => 'unlimited-server-57',
+                        'node' => 10,
+                        'limits' => ['memory' => 0, 'disk' => 0],
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+        ]);
+
+        $this->artisan('zy4:sync-pterodactyl-capacity')->assertExitCode(0);
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame(65536, $node->external_used_memory_mb);
+        $this->assertSame(1000000, $node->external_used_disk_mb);
     }
 
 }
