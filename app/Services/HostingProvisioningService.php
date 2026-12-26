@@ -366,8 +366,8 @@ class HostingProvisioningService
         });
 
         foreach ($orderedNodes as $node) {
-            $usedMemory = (int) ($loads[$node->pterodactyl_id]['memory'] ?? 0);
-            $usedDisk = (int) ($loads[$node->pterodactyl_id]['disk'] ?? 0);
+            $usedMemory = (int) (($loads[$node->pterodactyl_id]['memory'] ?? 0) + (int) $node->external_used_memory_mb);
+            $usedDisk = (int) (($loads[$node->pterodactyl_id]['disk'] ?? 0) + (int) $node->external_used_disk_mb);
 
             if (($node->memory_mb > 0 && $usedMemory + $requiredMemoryMb > $node->memory_mb)
                 || ($node->disk_mb > 0 && $usedDisk + $requiredDiskMb > $node->disk_mb)) {
@@ -426,8 +426,8 @@ class HostingProvisioningService
             $usedDisk += (int) ($snapshot['disk_mb'] ?? $existingOrder->product?->disk_mb ?? 0);
         }
 
-        return ($node->memory_mb <= 0 || $usedMemory + $requiredMemoryMb <= $node->memory_mb)
-            && ($node->disk_mb <= 0 || $usedDisk + $requiredDiskMb <= $node->disk_mb);
+        return ($node->memory_mb <= 0 || (int) $node->external_used_memory_mb + $usedMemory + $requiredMemoryMb <= $node->memory_mb)
+            && ($node->disk_mb <= 0 || (int) $node->external_used_disk_mb + $usedDisk + $requiredDiskMb <= $node->disk_mb);
     }
 
     private function snapshotFor(Product $product): array
