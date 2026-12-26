@@ -424,4 +424,37 @@ class HostingProvisioningTest extends TestCase
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
     }
 
+    public function test_manual_allocation_override_still_respects_node_resource_capacity(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylAllocation::query()->delete();
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Manual Capacity Server');
+
+        PterodactylNode::create([
+            'pterodactyl_id' => 20,
+            'name' => 'Capacity Limited Node',
+            'fqdn' => 'capacity.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 100000,
+            'is_available' => true,
+            'maintenance_mode' => false,
+        ]);
+        PterodactylAllocation::create([
+            'pterodactyl_id' => 324,
+            'node_pterodactyl_id' => 20,
+            'ip' => '192.0.2.24',
+            'port' => 25568,
+            'is_assigned' => false,
+            'is_available' => true,
+        ]);
+        $snapshot = $order->product_snapshot;
+        $snapshot['ram_mb'] = 70000;
+        $order->forceFill(['allocation_id' => 324, 'product_snapshot' => $snapshot])->save();
+
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+
+        $this->assertNull($processed);
+        $this->assertSame('queued', $order->fresh()->status);
+    }
+
 }
