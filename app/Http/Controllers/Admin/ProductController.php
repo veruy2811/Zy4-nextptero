@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
 use App\Models\Product;
+use App\Models\PterodactylNode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class ProductController extends Controller
 
     public function create(): View
     {
-        return view('admin.products.form', ['product' => new Product()]);
+        return view('admin.products.form', ['product' => new Product(), 'nodes' => PterodactylNode::query()->where('is_available', true)->where('maintenance_mode', false)->orderBy('name')->get()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -37,7 +38,7 @@ class ProductController extends Controller
 
     public function edit(Product $product): View
     {
-        return view('admin.products.form', compact('product'));
+        return view('admin.products.form', ['product' => $product, 'nodes' => PterodactylNode::query()->where('is_available', true)->where('maintenance_mode', false)->orderBy('name')->get()]);
     }
 
     public function update(Request $request, Product $product): RedirectResponse
@@ -96,6 +97,8 @@ class ProductController extends Controller
             'startup' => ['nullable', 'string', 'max:10000'],
             'environment_json' => ['nullable', 'string', 'max:20000'],
             'feature_flags_json' => ['nullable', 'string', 'max:20000'],
+            'allowed_node_ids' => ['nullable', 'array'],
+            'allowed_node_ids.*' => ['integer', 'distinct', 'exists:pterodactyl_nodes,pterodactyl_id'],
             'stock' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
@@ -108,6 +111,7 @@ class ProductController extends Controller
             ...Arr::except($data, ['environment_json', 'feature_flags_json', 'is_active']),
             'environment' => $environment,
             'feature_flags' => $features,
+            'allowed_node_ids' => array_values(array_map('intval', $data['allowed_node_ids'] ?? [])),
             'is_active' => $request->boolean('is_active'),
         ];
     }

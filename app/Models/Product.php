@@ -13,7 +13,7 @@ class Product extends Model
         'name', 'slug', 'description', 'price', 'billing_period',
         'ram_mb', 'disk_mb', 'cpu_percent', 'io_weight', 'backup_limit',
         'database_limit', 'allocation_limit', 'egg_uuid', 'docker_image',
-        'startup', 'environment', 'feature_flags', 'stock', 'is_active', 'sort_order',
+        'startup', 'environment', 'feature_flags', 'allowed_node_ids', 'stock', 'is_active', 'sort_order',
     ];
 
     protected function casts(): array
@@ -22,6 +22,7 @@ class Product extends Model
             'price' => 'integer',
             'environment' => 'array',
             'feature_flags' => 'array',
+            'allowed_node_ids' => 'array',
             'is_active' => 'boolean',
             'stock' => 'integer',
         ];

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
 use App\Models\PterodactylEgg;
+use App\Models\PterodactylNode;
 use App\Models\Setting;
 use App\Services\PterodactylApi;
 use Illuminate\Contracts\View\View;
@@ -25,6 +26,9 @@ class PterodactylController extends Controller
             'eggs' => PterodactylEgg::query()->where('is_available', true)->orderBy('nest_name')->orderBy('name')->limit(100)->get(),
             'eggCount' => PterodactylEgg::query()->where('is_available', true)->count(),
             'lastEggSync' => Setting::value('pterodactyl_eggs_last_sync'),
+            'nodes' => PterodactylNode::query()->where('is_available', true)->orderBy('name')->get(),
+            'nodeCount' => PterodactylNode::query()->where('is_available', true)->count(),
+            'lastNodeSync' => Setting::value('pterodactyl_nodes_last_sync'),
         ]);
     }
 
@@ -76,6 +80,58 @@ class PterodactylController extends Controller
             ]);
 
             return back()->withErrors(['connection' => 'Tes koneksi gagal: '.$exception->getMessage()]);
+        }
+    }
+
+    public function syncNodes(PterodactylApi $api): RedirectResponse
+    {
+        try {
+            $remoteNodes = $api->nodes();
+            $catalog = [];
+
+            foreach ($remoteNodes as $node) {
+                $nodeId = (int) ($node['id'] ?? 0);
+                if ($nodeId < 1) {
+                    continue;
+                }
+
+                $catalog[] = [
+                    'pterodactyl_id' => $nodeId,
+                    'name' => (string) ($node['name'] ?? 'Unnamed node'),
+                    'fqdn' => (string) ($node['fqdn'] ?? ''),
+                    'scheme' => (string) ($node['scheme'] ?? 'https'),
+                    'location_id' => isset($node['location_id']) ? (int) $node['location_id'] : null,
+                    'memory_mb' => (int) ($node['memory'] ?? 0),
+                    'disk_mb' => (int) ($node['disk'] ?? 0),
+                    'maintenance_mode' => (bool) ($node['maintenance_mode'] ?? false),
+                    'is_available' => true,
+                    'synced_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+
+            DB::transaction(function () use ($catalog): void {
+                PterodactylNode::query()->update(['is_available' => false]);
+                foreach (array_chunk($catalog, 100) as $chunk) {
+                    PterodactylNode::query()->upsert(
+                        $chunk,
+                        ['pterodactyl_id'],
+                        ['name', 'fqdn', 'scheme', 'location_id', 'memory_mb', 'disk_mb', 'maintenance_mode', 'is_available', 'synced_at', 'updated_at']
+                    );
+                }
+                Setting::put('pterodactyl_nodes_last_sync', now()->toIso8601String());
+            });
+
+            AdminAuditLog::record('pterodactyl.nodes.synced', null, ['nodes' => count($catalog)]);
+
+            return back()->with('status', count($catalog).' Node berhasil disinkronkan. Belum ada resource Pterodactyl yang diubah.');
+        } catch (\\Throwable $exception) {
+            AdminAuditLog::record('pterodactyl.nodes.sync_failed', null, [
+                'error' => mb_substr($exception->getMessage(), 0, 300),
+            ]);
+
+            return back()->withErrors(['nodes' => 'Sinkronisasi Node gagal; data sebelumnya tetap dipertahankan. '.$exception->getMessage()]);
         }
     }
 
