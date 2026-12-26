@@ -34,22 +34,43 @@ class PterodactylApi
     }
 
     /**
-     * Verify the Application API key using a read-only endpoint.
+     * Verify the read permissions needed by ZY4 synchronization.
      *
-     * @return array{version?: string, users: int|null}
+     * @return array{version?: string, users: int|null, nodes: int|null, servers: int|null, nests: int|null}
      */
     public function testConnection(): array
     {
-        $response = $this->request()->get('users', ['per_page' => 1])->throw();
-        $payload = $response->json();
+        $request = $this->request();
+        $results = [];
+        $version = null;
 
-        if (! is_array($payload) || ! array_key_exists('data', $payload)) {
-            throw new RuntimeException('Respons API Pterodactyl tidak sesuai format yang diharapkan.');
+        foreach (['users', 'nodes', 'servers', 'nests'] as $endpoint) {
+            $response = $request->get($endpoint, ['per_page' => 1])->throw();
+            $payload = $response->json();
+
+            if (! is_array($payload) || ! is_array($payload['data'] ?? null)) {
+                throw new RuntimeException('Respons endpoint '.$endpoint.' Pterodactyl tidak sesuai format yang diharapkan.');
+            }
+
+            $results[$endpoint] = data_get($payload, 'meta.pagination.total');
+            $version ??= $response->header('X-Pterodactyl-Version');
+
+            if ($endpoint === 'nodes' && isset($payload['data'][0]['attributes']['id'])) {
+                $nodeId = (int) $payload['data'][0]['attributes']['id'];
+                $allocations = $request->get('nodes/'.$nodeId.'/allocations', ['per_page' => 1])->throw()->json();
+
+                if (! is_array($allocations) || ! is_array($allocations['data'] ?? null)) {
+                    throw new RuntimeException('Respons endpoint allocations Pterodactyl tidak sesuai format yang diharapkan.');
+                }
+            }
         }
 
         return [
-            'version' => $response->header('X-Pterodactyl-Version'),
-            'users' => data_get($payload, 'meta.pagination.total'),
+            'version' => $version,
+            'users' => $results['users'],
+            'nodes' => $results['nodes'],
+            'servers' => $results['servers'],
+            'nests' => $results['nests'],
         ];
     }
 
