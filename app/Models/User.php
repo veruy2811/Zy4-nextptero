@@ -30,6 +30,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(Wallet::class);
     }
 
+    public function hostingOrders(): HasMany
+    {
+        return $this->hasMany(\App\Models\HostingOrder::class);
+    }
+
     public function topUpRequests(): HasMany
     {
         return $this->hasMany(TopUpRequest::class);

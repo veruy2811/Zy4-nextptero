@@ -7,6 +7,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\HostingOrderController;
 use App\Http\Controllers\TopUpController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +42,11 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
         Route::middleware('verified')->group(function (): void {
             Route::get('/', fn () => redirect()->route('panel.dashboard'))->name('panel.home');
             Route::get('/dashboard', fn () => view('panel'))->name('panel.dashboard');
+            Route::get('/checkout/{product:slug}', [CheckoutController::class, 'show'])->name('checkout.show');
+            Route::post('/checkout/{product:slug}', [CheckoutController::class, 'store'])->middleware('throttle:5,10')->name('checkout.store');
+            Route::get('/orders', [HostingOrderController::class, 'index'])->name('orders.index');
+            Route::get('/orders/{order}', [HostingOrderController::class, 'show'])->name('orders.show');
+            Route::get('/servers', [HostingOrderController::class, 'servers'])->name('servers.index');
 
             Route::get('/wallet/topups', [TopUpController::class, 'index'])->name('topups.index');
             Route::get('/wallet/topups/create', [TopUpController::class, 'create'])->name('topups.create');
