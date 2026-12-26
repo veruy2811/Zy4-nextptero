@@ -229,7 +229,7 @@ class HostingProvisioningTest extends TestCase
             'is_available' => true,
         ]);
         $order = HostingOrder::create([
-            'uuid' => (string) \\Illuminate\Support\Str::uuid(),
+            'uuid' => (string) Str::uuid(),
             'user_id' => $user->id,
             'product_id' => $product->id,
             'allocation_id' => 323,
