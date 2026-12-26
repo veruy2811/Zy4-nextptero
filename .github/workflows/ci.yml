@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Install PHP and Composer
         run: |
@@ -37,7 +37,7 @@ jobs:
         run: composer validate --no-check-publish
 
       - name: Preserve resolved Composer lock file
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: composer-lock
           path: composer.lock
@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Set up PHP 8.2
         uses: shivammathur/setup-php@v2
@@ -97,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -137,7 +137,7 @@ jobs:
           --health-retries=10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Set up PHP 8.3 for MySQL 8.4
         uses: shivammathur/setup-php@v2
@@ -160,6 +160,32 @@ jobs:
           DB_PASSWORD: root
         run: php artisan test
 
+  lockfile-pr-check:
+    name: Check Composer lock on pull request
+    needs: [validate, php82-compat, php83-compat, mysql-compat]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Download resolved Composer lock
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: composer-lock
+          path: artifacts
+
+      - name: Verify composer.lock is committed
+        run: |
+          if ! cmp -s composer.lock artifacts/composer.lock; then
+            echo "::error::composer.lock differs from the dependency resolution produced by CI. Commit the updated composer.lock."
+            diff -u composer.lock artifacts/composer.lock || true
+            exit 1
+          fi
+          echo "composer.lock matches the resolved dependency graph."
+
   persist-lock:
     needs: [validate, php82-compat, php83-compat, mysql-compat]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -168,10 +194,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Download resolved Composer lock
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           name: composer-lock
           path: artifacts

@@ -11,9 +11,9 @@ ZY4 is a separate Laravel application. Pterodactyl remains the server engine and
 
 | Domain | Responsibility |
 |---|---|
-| \`zy4next.com\` | Public landing page and hosting catalog |
-| \`account.zy4next.com\` | Custom customer dashboard, wallet, checkout, and admin panel |
-| \`panel.zy4next.com\` | Original Pterodactyl panel only |
+| \`zy4.my.id\` | Public landing page and hosting catalog |
+| \`account.zy4.my.id\` | Custom customer dashboard, wallet, checkout, and admin panel |
+| \`panel.zy4.my.id\` | Original Pterodactyl panel only |
 
 The installer requires all three domains separately. It creates exactly two ZY4 Nginx virtual hosts (landing and account). The existing Pterodactyl virtual host, certificate, and core files are verified but never replaced or modified.
 
@@ -134,9 +134,9 @@ Modul inti aplikasi sudah dibuat dan diuji melalui GitHub Actions. **Belum boleh
 
 | Domain | Fungsi |
 |---|---|
-| \`zy4next.com\` | Landing page publik dan katalog hosting |
-| \`account.zy4next.com\` | Dashboard custom customer, wallet, checkout, dan admin |
-| \`panel.zy4next.com\` | Panel Pterodactyl asli saja |
+| \`zy4.my.id\` | Landing page publik dan katalog hosting |
+| \`account.zy4.my.id\` | Dashboard custom customer, wallet, checkout, dan admin |
+| \`panel.zy4.my.id\` | Panel Pterodactyl asli saja |
 
 Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtual host Nginx milik ZY4 (landing dan account). Vhost, sertifikat, dan file inti Pterodactyl yang sudah ada hanya diperiksa dan tidak ditimpa atau diubah.
 
@@ -167,6 +167,8 @@ Installer meminta tiga domain secara terpisah. Installer hanya membuat dua virtu
 - Fitur console, file, backup, dan database pelanggan membutuhkan Client API key dari akun Pterodactyl pelanggan. Email akun harus sama dengan email ZY4.
 
 ## Installer
+
+Untuk deployment pada VPS staging, gunakan mode `--staging` dan ikuti [panduan staging](docs/STAGING-DEPLOYMENT.md). Mode ini memakai database `zy4_nextptero_staging`, `APP_ENV=staging`, dan konfirmasi eksplisit; installer produksi tetap membutuhkan GitHub Release resmi serta `.zy4-release-ready`.
 
 Perintah target:
 

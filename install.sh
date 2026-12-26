@@ -8,6 +8,13 @@ IFS=$'\n\t'
 # This installer intentionally consumes a published GitHub Release archive (not git clone).
 
 readonly REPO="veruy2811/Zy4-nextptero"
+DEPLOYMENT_MODE="production"
+if [[ "${1:-}" == "--staging" && "$#" -eq 1 ]]; then DEPLOYMENT_MODE="staging"; elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
+else
+  DB_NAME="zy4_nextptero"; DB_USER="zy4_nextptero"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL=""
+fi
 readonly PTERO_DIR="/var/www/pterodactyl"
 readonly APP_DIR="/var/www/zy4-nextptero"
 readonly BACKUP_DIR="/var/backups/zy4-nextptero"
@@ -20,10 +27,7 @@ readonly LOG_FILE="/var/log/zy4-nextptero-install.log"
 LANDING_DOMAIN=""
 ACCOUNT_DOMAIN=""
 PTERODACTYL_DOMAIN=""
-DB_NAME="zy4_nextptero"
-DB_USER="zy4_nextptero"
 DB_PASSWORD=""
-RELEASE_URL=""
 BACKUP_PATH=""
 OLD_DIR=""
 STAGE_DIR=""
@@ -54,7 +58,7 @@ cleanup(){
     warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
     if [[ "$DB_TOUCHED" -eq 1 ]]; then
       if [[ "$DB_EXISTED" -eq 1 && -f "$BACKUP_PATH/database.sql" && -n "$DB_BACKUP_NAME" ]]; then
-        mysql "$DB_BACKUP_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
+        mysql -e "DROP DATABASE IF EXISTS `$DB_BACKUP_NAME`; CREATE DATABASE `$DB_BACKUP_NAME` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" && mysql "$DB_BACKUP_NAME" < "$BACKUP_PATH/database.sql" || warn "Database rollback otomatis gagal; restore manual diperlukan."
       elif [[ "$DB_EXISTED" -eq 0 && -n "$DB_NAME" ]]; then
         mysql -e "DROP DATABASE IF EXISTS \`$DB_NAME\`;" || warn "Database baru gagal dibersihkan saat rollback."
       fi
@@ -144,12 +148,19 @@ if [[ -z "$PTERO_VERSION" ]]; then PTERO_VERSION="1.x (Laravel $PTERO_LARAVEL_VE
 say "Pterodactyl terdeteksi: $PTERO_VERSION; framework Laravel $PTERO_LARAVEL_VERSION."
 say "Installer tidak akan mengubah file inti Pterodactyl."
 
+if [[ -L "$APP_DIR" ]]; then
+  die "$APP_DIR adalah symbolic link; installer menolak target direktori yang tidak eksplisit."
+fi
 if [[ -e "$APP_DIR" ]]; then
-  [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 yang dikenali."
+  [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" && -f "$APP_DIR/.env" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 lengkap (.env/artisan wajib ada)."
   warn "Direktori aplikasi sudah ada. Mode update akan membuat backup sebelum mengganti source."
   if [[ -f "$APP_DIR/.env" ]]; then
+    EXISTING_APP_ENV="$(grep -m1 '^APP_ENV=' "$APP_DIR/.env" | cut -d= -f2- | tr -d '"' || true)"
+    if [[ "$DEPLOYMENT_MODE" == "staging" && "$EXISTING_APP_ENV" != "staging" ]]; then die "Direktori aplikasi bukan instalasi staging; menolak menimpa aplikasi non-staging."; fi
+    if [[ "$DEPLOYMENT_MODE" == "production" && "$EXISTING_APP_ENV" == "staging" ]]; then die "Direktori berisi instalasi staging; pisahkan sebelum instalasi produksi."; fi
     DB_NAME="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || echo "$DB_NAME")"
     DB_USER="$(grep '^DB_USERNAME=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || echo "$DB_USER")"
+    if [[ "$DEPLOYMENT_MODE" == "staging" && "$DB_NAME" != "zy4_nextptero_staging" ]]; then die "Database aplikasi existing bukan database staging. Menolak melanjutkan."; fi
   fi
 fi
 
@@ -160,6 +171,20 @@ for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN" "$PTERODACTYL_DOMAIN"; do
   valid_domain "$domain" || die "Format domain tidak valid: $domain"
 done
 [[ "$LANDING_DOMAIN" != "$ACCOUNT_DOMAIN" && "$LANDING_DOMAIN" != "$PTERODACTYL_DOMAIN" && "$ACCOUNT_DOMAIN" != "$PTERODACTYL_DOMAIN" ]] || die "Ketiga domain harus berbeda."
+
+# Never claim a hostname already served by an unrelated Nginx virtual host.
+for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN"; do
+  for conf in "$NGINX_AVAILABLE"/*.conf "$NGINX_ENABLED"/*; do
+    [[ -f "$conf" ]] || continue
+    conf_real="$(readlink -f "$conf" 2>/dev/null || printf '%s' "$conf")"
+    case "$conf_real" in
+      "$NGINX_AVAILABLE/zy4-nextptero-landing.conf"|"$NGINX_AVAILABLE/zy4-nextptero-account.conf") continue ;;
+    esac
+    if grep -Eq "server_name[^;]*([[:space:]]|^)$domain([[:space:]]|;)" "$conf"; then
+      die "Domain $domain sudah dipakai konfigurasi Nginx lain ($conf). Installer tidak akan menimpa vhost tersebut."
+    fi
+  done
+done
 
 say "Memeriksa DNS domain..."
 SERVER_IPV4="$(curl -4fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
@@ -182,16 +207,24 @@ curl -fsSI --max-time 15 "https://$PTERODACTYL_DOMAIN" >/dev/null || die "Panel 
 say "Ketiga DNS mengarah ke $SERVER_IPV4; vhost dan HTTPS Pterodactyl terdeteksi."
 
 say "Mengambil metadata GitHub Release..."
-release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
-release_tag="$(printf '%s' "$release_json" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
-[[ -n "$release_tag" ]] || die "GitHub belum memiliki release stabil. Installer tidak akan memasang branch main yang belum dirilis."
-RELEASE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
-say "Release terpilih: $release_tag"
-curl -fL --retry 3 "$RELEASE_URL" -o "$WORK_DIR/source.tar.gz" || die "Gagal mengunduh source release."
+if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+  release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
+  release_tag="$(printf '%s' "$release_json" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
+  [[ -n "$release_tag" ]] || die "GitHub belum memiliki release stabil. Installer tidak akan memasang branch main yang belum dirilis."
+  SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
+  say "Release terpilih: $release_tag"
+else
+  say "MODE STAGING: mengambil source branch main; release gate produksi tetap tertutup."
+  read -r -p "Ketik DEPLOY-STAGING untuk menyetujui deployment staging: " staging_confirmation
+  [[ "$staging_confirmation" == "DEPLOY-STAGING" ]] || die "Konfirmasi staging tidak cocok. Tidak ada perubahan dilakukan."
+fi
+curl -fL --retry 3 "$SOURCE_ARCHIVE_URL" -o "$WORK_DIR/source.tar.gz" || die "Gagal mengunduh source."
 mkdir -p "$WORK_DIR/source"
 tar -xzf "$WORK_DIR/source.tar.gz" -C "$WORK_DIR/source" --strip-components=1
 [[ -f "$WORK_DIR/source/composer.json" && -f "$WORK_DIR/source/artisan" ]] || die "Arsip release tidak memiliki source Laravel yang valid."
-[[ -f "$WORK_DIR/source/.zy4-release-ready" ]] || die "Release ini belum ditandai siap instalasi produksi (.zy4-release-ready tidak ditemukan)."
+if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+  [[ -f "$WORK_DIR/source/.zy4-release-ready" ]] || die "Release ini belum ditandai siap instalasi produksi (.zy4-release-ready tidak ditemukan)."
+fi
 grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$WORK_DIR/source/composer.json" || die "Arsip bukan paket ZY4 NextPtero."
 
 say "Memeriksa dependency release..."
@@ -201,6 +234,12 @@ say "Memeriksa dependency release..."
 say "Meminta konfigurasi database..."
 read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
 read -r -p "User database [$DB_USER]: " input; DB_USER="${input:-$DB_USER}"
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  [[ "$DB_NAME" == "zy4_nextptero_staging" ]] || die "Mode staging hanya boleh memakai database zy4_nextptero_staging."
+  [[ "$DB_USER" == "zy4_nextptero_staging" ]] || die "Mode staging hanya boleh memakai user database zy4_nextptero_staging."
+  PTERO_DB_NAME="$(grep -m1 '^DB_DATABASE=' "$PTERO_DIR/.env" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true)"
+  [[ -n "$PTERO_DB_NAME" && "$PTERO_DB_NAME" != "$DB_NAME" ]] || die "Database staging tidak boleh sama dengan database Pterodactyl atau database Pterodactyl tidak dapat diverifikasi."
+fi
 [[ "$DB_NAME" =~ ^[a-zA-Z0-9_]+$ && "$DB_USER" =~ ^[a-zA-Z0-9_]+$ ]] || die "Nama database/user hanya boleh berisi huruf, angka, underscore."
 if [[ -d "$APP_DIR" && -f "$APP_DIR/.env" ]]; then
   DB_PASSWORD="$(grep '^DB_PASSWORD=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true)"
@@ -245,23 +284,27 @@ BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_PATH"
 chmod 700 "$BACKUP_PATH"
 
-say "Mengatur batas upload PHP-FPM..."
-cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
-PHP_INI_TOUCHED=1
-set_php_ini() {
-  local key="$1" value="$2"
-  if grep -Eq "^[;[:space:]]*${key}[[:space:]]*=" "$PHP_INI_FILE"; then
-    sed -i -E "s#^[;[:space:]]*${key}[[:space:]]*=.*#${key} = ${value}#" "$PHP_INI_FILE"
-  else
-    printf '\n%s = %s\n' "$key" "$value" >> "$PHP_INI_FILE"
-  fi
-}
-set_php_ini upload_max_filesize 128M
-set_php_ini post_max_size 132M
-set_php_ini max_execution_time 180
-set_php_ini max_input_time 180
-set_php_ini memory_limit 256M
-systemctl reload "$PHP_INI_SERVICE"
+say "Mengatur batas upload PHP..."
+if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+  cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
+  PHP_INI_TOUCHED=1
+  set_php_ini() {
+    local key="$1" value="$2"
+    if grep -Eq "^[;[:space:]]*${key}[[:space:]]*=" "$PHP_INI_FILE"; then
+      sed -i -E "s#^[;[:space:]]*${key}[[:space:]]*=.*#${key} = ${value}#" "$PHP_INI_FILE"
+    else
+      printf '\n%s = %s\n' "$key" "$value" >> "$PHP_INI_FILE"
+    fi
+  }
+  set_php_ini upload_max_filesize 128M
+  set_php_ini post_max_size 132M
+  set_php_ini max_execution_time 180
+  set_php_ini max_input_time 180
+  set_php_ini memory_limit 256M
+  systemctl reload "$PHP_INI_SERVICE"
+else
+  say "Mode staging: batas PHP diatur khusus aplikasi melalui public/.user.ini; konfigurasi global Pterodactyl tidak disentuh."
+fi
 if [[ -d "$APP_DIR" ]]; then
   say "Backup aplikasi lama..."
   tar -czf "$BACKUP_PATH/application.tar.gz" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
@@ -331,7 +374,7 @@ set_env() {
   ' "$file" "$key" "$value" || die "Gagal menyimpan konfigurasi $key."
 }
 set_env APP_NAME "ZY4 Hosting"
-set_env APP_ENV production
+set_env APP_ENV "$APP_ENV_VALUE"
 set_env APP_DEBUG false
 set_env APP_URL "https://$ACCOUNT_DOMAIN"
 set_env LANDING_DOMAIN "$LANDING_DOMAIN"
@@ -369,6 +412,15 @@ if [[ -z "$APP_KEY" ]]; then
 fi
 
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  cat > "$STAGE_DIR/public/.user.ini" <<'EOF'
+upload_max_filesize=128M
+post_max_size=132M
+max_execution_time=180
+max_input_time=180
+memory_limit=256M
+EOF
+fi
 "$PHP_BIN" "$(command -v composer)" install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
 "$PHP_BIN" "$(command -v composer)" check-platform-reqs --working-dir="$STAGE_DIR" --no-dev
 "$PHP_BIN" "$(command -v composer)" audit --working-dir="$STAGE_DIR"
