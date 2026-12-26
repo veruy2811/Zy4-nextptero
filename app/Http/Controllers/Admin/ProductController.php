@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminAuditLog;
 use App\Models\Product;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -29,6 +30,7 @@ class ProductController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $product = Product::create($this->validatedData($request));
+        AdminAuditLog::record('product.created', $product, $this->auditSnapshot($product));
 
         return redirect()->route('admin.products.edit', $product)->with('status', 'Produk berhasil dibuat.');
     }
@@ -40,23 +42,45 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product): RedirectResponse
     {
+        $before = $this->auditSnapshot($product);
         $product->update($this->validatedData($request, $product));
+        AdminAuditLog::record('product.updated', $product, [
+            'before' => $before,
+            'after' => $this->auditSnapshot($product),
+        ]);
 
         return redirect()->route('admin.products.edit', $product)->with('status', 'Perubahan produk disimpan.');
     }
 
     public function destroy(Product $product): RedirectResponse
     {
+        $snapshot = $this->auditSnapshot($product);
         $product->delete();
+        AdminAuditLog::record('product.archived', $product, $snapshot);
 
         return redirect()->route('admin.products.index')->with('status', 'Produk diarsipkan.');
     }
 
+    private function auditSnapshot(Product $product): array
+    {
+        return $product->only(['id', 'name', 'slug', 'price', 'billing_period', 'is_active']);
+    }
+
     private function validatedData(Request $request, ?Product $product = null): array
     {
+        $slug = filled($request->input('slug'))
+            ? Str::slug((string) $request->input('slug'))
+            : Str::slug((string) $request->input('name'));
+
+        if ($slug === '') {
+            throw ValidationException::withMessages(['slug' => 'Slug tidak boleh kosong.']);
+        }
+
+        $request->merge(['slug' => $slug]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'slug' => ['nullable', 'string', 'max:140', Rule::unique('products', 'slug')->ignore($product?->id)],
+            'slug' => ['required', 'string', 'max:140', Rule::unique('products', 'slug')->ignore($product?->id)],
             'description' => ['nullable', 'string', 'max:5000'],
             'price' => ['required', 'integer', 'min:0'],
             'billing_period' => ['required', Rule::in(['hourly', 'daily', 'weekly', 'monthly', 'yearly', 'lifetime'])],
@@ -81,8 +105,7 @@ class ProductController extends Controller
         $features = $this->decodeJson($data['feature_flags_json'] ?? '', 'feature_flags_json');
 
         return [
-            ...Arr::except($data, ['slug', 'environment_json', 'feature_flags_json', 'is_active']),
-            'slug' => filled($data['slug'] ?? null) ? Str::slug($data['slug']) : Str::slug($data['name']),
+            ...Arr::except($data, ['environment_json', 'feature_flags_json', 'is_active']),
             'environment' => $environment,
             'feature_flags' => $features,
             'is_active' => $request->boolean('is_active'),
