@@ -91,7 +91,7 @@ class HostingRenewalService
                 $this->api->unsuspendServer((int) $order->pterodactyl_server_id);
             }
         } catch (Throwable $exception) {
-            if ($this->isAmbiguous($exception)) {
+            if ($this->isAmbiguous($exception) || filled($renewal->failure_reason)) {
                 $this->markReconciliationRequired($renewal, $order);
 
                 throw ValidationException::withMessages(['renewal' => self::RECONCILIATION_MESSAGE]);
@@ -143,7 +143,7 @@ class HostingRenewalService
                     $recovered++;
                 }
             } catch (Throwable $exception) {
-                if ($this->isAmbiguous($exception)) {
+                if ($this->isAmbiguous($exception) || filled($renewal->failure_reason)) {
                     $this->markReconciliationRequired($renewal, $order);
 
                     continue;
