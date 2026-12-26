@@ -103,6 +103,9 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
                 Route::post('/users/{user}/wallet', [AdminUserController::class, 'adjustWallet'])->middleware('throttle:10,1')->name('users.wallet');
                 Route::get('/orders', [AdminHostingOrderController::class, 'index'])->name('orders.index');
                 Route::get('/orders/{order}', [AdminHostingOrderController::class, 'show'])->name('orders.show');
+                Route::post('/orders/{order}/suspend', [AdminHostingOrderController::class, 'suspend'])->name('orders.suspend');
+                Route::post('/orders/{order}/unsuspend', [AdminHostingOrderController::class, 'unsuspend'])->name('orders.unsuspend');
+                Route::delete('/orders/{order}', [AdminHostingOrderController::class, 'destroy'])->name('orders.destroy');
 
                 Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
                 Route::get('/products/create', [AdminProductController::class, 'create'])->name('products.create');
