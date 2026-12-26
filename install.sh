@@ -22,7 +22,9 @@ DB_USER="zy4_nextptero"
 DB_PASSWORD=""
 RELEASE_URL=""
 BACKUP_PATH=""
-MAINTENANCE_ENABLED=0
+OLD_DIR=""
+STAGE_DIR=""
+NGINX_BACKUP=""
 NGINX_TOUCHED=0
 
 say(){ printf '\n\033[1;36m[ZY4]\033[0m %s\n' "$*"; }
@@ -37,6 +39,22 @@ cleanup(){
   local status=$?
   if [[ "$status" -ne 0 ]]; then
     warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
+    if [[ -n "$OLD_DIR" && -d "$OLD_DIR" ]]; then
+      rm -rf "$APP_DIR"
+      mv "$OLD_DIR" "$APP_DIR"
+      warn "Source aplikasi lama dipulihkan."
+    fi
+    if [[ -n "$NGINX_BACKUP" && -d "$NGINX_BACKUP" ]]; then
+      for item in landing panel; do
+        if [[ -f "$NGINX_BACKUP/zy4-nextptero-$item.conf" ]]; then
+          cp "$NGINX_BACKUP/zy4-nextptero-$item.conf" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
+          ln -sfn "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_ENABLED/zy4-nextptero-$item.conf"
+        else
+          rm -f "$NGINX_ENABLED/zy4-nextptero-$item.conf" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
+        fi
+      done
+      nginx -t && systemctl reload nginx || warn "Nginx rollback perlu diperiksa manual."
+    fi
     if [[ "$NGINX_TOUCHED" -eq 1 ]]; then
       warn "Perubahan Nginx mungkin sudah dibuat. Periksa konfigurasi sebelum menjalankan ulang."
     fi
@@ -80,6 +98,10 @@ say "Installer tidak akan mengubah file inti Pterodactyl."
 if [[ -e "$APP_DIR" ]]; then
   [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 yang dikenali."
   warn "Direktori aplikasi sudah ada. Mode update akan membuat backup sebelum mengganti source."
+  if [[ -f "$APP_DIR/.env" ]]; then
+    DB_NAME="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || echo "$DB_NAME")"
+    DB_USER="$(grep '^DB_USERNAME=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | tr -d '"' || echo "$DB_USER")"
+  fi
 fi
 
 read -r -p "Domain landing page (contoh: zy4next.com): " LANDING_DOMAIN
@@ -119,8 +141,14 @@ say "Meminta konfigurasi database..."
 read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
 read -r -p "User database [$DB_USER]: " input; DB_USER="${input:-$DB_USER}"
 [[ "$DB_NAME" =~ ^[a-zA-Z0-9_]+$ && "$DB_USER" =~ ^[a-zA-Z0-9_]+$ ]] || die "Nama database/user hanya boleh berisi huruf, angka, underscore."
-read -r -s -p "Password database baru (kosong = dibuat otomatis): " DB_PASSWORD; printf '\n'
+if [[ -d "$APP_DIR" && -f "$APP_DIR/.env" ]]; then
+  DB_PASSWORD="$(grep '^DB_PASSWORD=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true)"
+fi
+if [[ -z "$DB_PASSWORD" ]]; then
+  read -r -s -p "Password database (16-128 karakter; kosong = dibuat otomatis): " DB_PASSWORD; printf '\n'
+fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
+[[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
@@ -197,7 +225,6 @@ fi
 mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
 composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
 [[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
-php "$STAGE_DIR/artisan" key:generate --force --no-interaction
 php "$STAGE_DIR/artisan" config:clear
 php "$STAGE_DIR/artisan" migrate --force
 
@@ -211,6 +238,11 @@ find "$APP_DIR" -type d -exec chmod 755 {} \;
 find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 775 {} \;
 
 say "Membuat virtual host Nginx terpisah..."
+NGINX_BACKUP="$BACKUP_DIR/nginx-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$NGINX_BACKUP"
+for item in landing panel; do
+  [[ ! -f "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" ]] || cp -a "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_BACKUP/"
+done
 NGINX_TOUCHED=1
 for item in landing panel; do
   if [[ "$item" == landing ]]; then domain="$LANDING_DOMAIN"; else domain="$PANEL_DOMAIN"; fi
