@@ -210,7 +210,7 @@ Artisan::command('zy4:recover-provisioning {--minutes=15 : Minimum age in minute
 Schedule::command('zy4:recover-provisioning')->everyFiveMinutes()->withoutOverlapping();
 
 
-Artisan::command('zy4:process-provisioning-queue', function (\App\\Services\\HostingProvisioningService $provisioning): void {
+Artisan::command('zy4:process-provisioning-queue', function (\App\Services\HostingProvisioningService $provisioning): void {
     $processed = 0;
     $orders = HostingOrder::query()->where('status', 'queued')->orderBy('created_at')->limit(50)->get();
 
