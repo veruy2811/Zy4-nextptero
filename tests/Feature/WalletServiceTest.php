@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\TopUpRequest;
-use App\Models\User;
-use App\Services\TopUpReviewService;
-use App\Services\WalletService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Validation\ValidationException;
-use Tests\TestCase;
+use App\\Models\\TopUpRequest;
+use App\\Models\\User;
+use App\\Services\\TopUpReviewService;
+use App\\Services\\WalletService;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Validation\\ValidationException;
+use Tests\\TestCase;
 
 class WalletServiceTest extends TestCase
 {
@@ -40,7 +40,9 @@ class WalletServiceTest extends TestCase
             app(WalletService::class)->debit($user, 1000, 'test-debit-1', 'Insufficient debit');
             $this->fail('Expected insufficient balance validation.');
         } catch (ValidationException) {
-            $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 0]);
+            // The failed mutation is rolled back atomically, including lazy wallet creation.
+            $this->assertDatabaseMissing('wallets', ['user_id' => $user->id]);
+            $this->assertDatabaseCount('wallet_transactions', 0);
         }
     }
 
