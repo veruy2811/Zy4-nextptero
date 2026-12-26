@@ -104,6 +104,10 @@ class HostingProvisioningTest extends TestCase
                 return Http::response(['data' => [], 'meta' => ['pagination' => ['total' => 0]]]);
             }
 
+            if ($request->method() === 'GET' && str_ends_with($path, '/servers')) {
+                return Http::response(['data' => []]);
+            }
+
             if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
                 return Http::response(['attributes' => ['id' => 77]], 201);
             }
@@ -153,6 +157,10 @@ class HostingProvisioningTest extends TestCase
                 return Http::response(['data' => []]);
             }
 
+            if ($request->method() === 'GET' && str_ends_with($path, '/servers')) {
+                return Http::response(['data' => []]);
+            }
+
             if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
                 return Http::response(['attributes' => ['id' => 77]], 201);
             }
@@ -178,6 +186,98 @@ class HostingProvisioningTest extends TestCase
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 50000]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 1]);
         $this->assertDatabaseHas('wallet_transactions', [
+            'wallet_id' => $user->wallet()->value('id'),
+            'type' => 'credit',
+            'description' => 'Refund otomatis karena provisioning gagal',
+        ]);
+    }
+
+    public function test_checkout_recovers_server_when_create_response_is_lost(): void
+    {
+        [$user, $product] = $this->fixture();
+        $serverLookupCount = 0;
+
+        Http::fake(function ($request) use (&$serverLookupCount) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/users')) {
+                return Http::response(['data' => []]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
+                return Http::response(['attributes' => ['id' => 77]], 201);
+            }
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/servers')) {
+                $serverLookupCount++;
+                return Http::response(['data' => $serverLookupCount === 1 ? [] : [[
+                    'attributes' => ['id' => 901, 'identifier' => 'srv901', 'external_id' => data_get($request->data(), 'filter.external_id')],
+                ]]]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/servers')) {
+                return Http::response(['errors' => [['detail' => 'Gateway timeout after remote create']]], 504);
+            }
+
+            return Http::response([], 500);
+        });
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'Recovered Server');
+
+        $this->assertSame('active', $order->status);
+        $this->assertSame(901, $order->pterodactyl_server_id);
+        $this->assertSame('srv901', $order->server_identifier);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        $this->assertDatabaseMissing('wallet_transactions', [
+            'wallet_id' => $user->wallet()->value('id'),
+            'type' => 'credit',
+            'description' => 'Refund otomatis karena provisioning gagal',
+        ]);
+    }
+
+    public function test_checkout_does_not_refund_when_pterodactyl_outcome_cannot_be_verified(): void
+    {
+        [$user, $product] = $this->fixture();
+        $serverLookupCount = 0;
+
+        Http::fake(function ($request) use (&$serverLookupCount) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/users')) {
+                return Http::response(['data' => []]);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/users')) {
+                return Http::response(['attributes' => ['id' => 77]], 201);
+            }
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/servers')) {
+                $serverLookupCount++;
+                return $serverLookupCount === 1
+                    ? Http::response(['data' => []])
+                    : Http::response(['errors' => [['detail' => 'Pterodactyl unavailable']]], 503);
+            }
+
+            if ($request->method() === 'POST' && str_ends_with($path, '/servers')) {
+                return Http::response(['errors' => [['detail' => 'Gateway timeout']]], 504);
+            }
+
+            return Http::response([], 500);
+        });
+
+        try {
+            app(HostingProvisioningService::class)->purchase($user, $product, 'Uncertain Server');
+            $this->fail('Expected reconciliation to be required.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('provisioning', $exception->errors());
+        }
+
+        $order = HostingOrder::query()->firstOrFail();
+        $this->assertSame('provisioning', $order->status);
+        $this->assertSame(321, $order->allocation_id);
+        $this->assertNotEmpty($order->provisioning_error);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+        $this->assertDatabaseMissing('wallet_transactions', [
             'wallet_id' => $user->wallet()->value('id'),
             'type' => 'credit',
             'description' => 'Refund otomatis karena provisioning gagal',
