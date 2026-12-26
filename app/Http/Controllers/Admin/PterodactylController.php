@@ -111,6 +111,31 @@ class PterodactylController extends Controller
     {
         try {
             $remoteNodes = $api->nodes();
+            $remoteServers = $api->servers();
+            $managedOrders = \App\Models\HostingOrder::query()
+                ->whereIn('status', ['provisioning', 'active', 'suspended'])
+                ->get(['uuid', 'pterodactyl_server_id']);
+            $managedExternalIds = $managedOrders->pluck('uuid')->all();
+            $managedServerIds = $managedOrders->pluck('pterodactyl_server_id')->filter()->map(fn ($id) => (int) $id)->all();
+            $externalUsage = [];
+
+            foreach ($remoteServers as $server) {
+                if (in_array((string) ($server['external_id'] ?? ''), $managedExternalIds, true)
+                    || in_array((int) ($server['id'] ?? 0), $managedServerIds, true)) {
+                    continue;
+                }
+
+                $nodeId = (int) ($server['node'] ?? 0);
+                if ($nodeId < 1) {
+                    continue;
+                }
+
+                $externalUsage[$nodeId]['memory'] = ($externalUsage[$nodeId]['memory'] ?? 0)
+                    + max(0, (int) data_get($server, 'limits.memory', 0));
+                $externalUsage[$nodeId]['disk'] = ($externalUsage[$nodeId]['disk'] ?? 0)
+                    + max(0, (int) data_get($server, 'limits.disk', 0));
+            }
+
             $catalog = [];
 
             foreach ($remoteNodes as $node) {
@@ -127,6 +152,9 @@ class PterodactylController extends Controller
                     'location_id' => isset($node['location_id']) ? (int) $node['location_id'] : null,
                     'memory_mb' => (int) ($node['memory'] ?? 0),
                     'disk_mb' => (int) ($node['disk'] ?? 0),
+                    'external_used_memory_mb' => (int) ($externalUsage[$nodeId]['memory'] ?? 0),
+                    'external_used_disk_mb' => (int) ($externalUsage[$nodeId]['disk'] ?? 0),
+                    'external_usage_synced_at' => now(),
                     'maintenance_mode' => (bool) ($node['maintenance_mode'] ?? false),
                     'is_available' => true,
                     'synced_at' => now(),
@@ -141,7 +169,7 @@ class PterodactylController extends Controller
                     PterodactylNode::query()->upsert(
                         $chunk,
                         ['pterodactyl_id'],
-                        ['name', 'fqdn', 'scheme', 'location_id', 'memory_mb', 'disk_mb', 'maintenance_mode', 'is_available', 'synced_at', 'updated_at']
+                        ['name', 'fqdn', 'scheme', 'location_id', 'memory_mb', 'disk_mb', 'external_used_memory_mb', 'external_used_disk_mb', 'external_usage_synced_at', 'maintenance_mode', 'is_available', 'synced_at', 'updated_at']
                     );
                 }
                 Setting::put('pterodactyl_nodes_last_sync', now()->toIso8601String());
