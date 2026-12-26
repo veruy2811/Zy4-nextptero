@@ -74,7 +74,7 @@ The production installer is **not ready yet**, so this command must not be used 
 9. Configure MySQL, application environment, permissions, and services.
 10. Back up existing ZY4 files/database before updates and provide safe failure handling.
 
-### Development preview
+### Remote installer command (release gate currently closed)\n\nThe intended command is:\n\n```bash\nsudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)\n```\n\nIt can be invoked from `/root`, `/home/<user>`, or another directory. It does not run `git clone`; it downloads a versioned GitHub Release archive and stages the application under `/var/www/zy4-nextptero`. The installer first requires a valid existing Pterodactyl installation at `/var/www/pterodactyl`, asks for separate landing and panel domains, checks DNS, configures separate Nginx virtual hosts, and requests Let's Encrypt certificates using Certbot for both domains. It also creates a private backup before updates.\n\nThe script intentionally refuses to install until a release is explicitly marked production-ready with `.zy4-release-ready`. This marker must only be included after the full application, installer, migrations, and deployment have passed CI and production QA.\n\n### Development preview
 
 ```bash
 git clone https://github.com/veruy2811/Zy4-nextptero.git
@@ -140,9 +140,9 @@ Kedua DNS harus mengarah ke IP server sebelum instalasi. Keduanya wajib mengguna
 
 ### Status installer
 
-Installer produksi **belum siap**. Jangan jalankan `bash install.sh` atau perintah curl satu baris sebelum installer yang sudah diuji diterbitkan.
+Script remote `install.sh` sudah tersedia dan dirancang bisa dijalankan dari direktori mana pun tanpa `git clone`. Script mengunduh arsip GitHub Release bertag, lalu memasang aplikasi ke `/var/www/zy4-nextptero`. **Installer belum diaktifkan untuk produksi:** script sengaja berhenti jika release belum memiliki file `.zy4-release-ready`, dan saat ini belum ada release produksi yang diterbitkan. Branch `main` belum boleh dianggap siap dipasang.
 
-Installer final wajib:
+Installer sedang dibangun dengan ketentuan:
 1. Memerlukan root/sudo dan mendeteksi instalasi Pterodactyl v1.x yang valid di `/var/www/pterodactyl`.
 2. Berhenti dengan aman jika Pterodactyl tidak ditemukan/tidak valid; tidak memasang ulang, menimpa, atau mengubah file inti Pterodactyl.
 3. Meminta domain landing dan domain panel secara terpisah.
@@ -152,7 +152,7 @@ Installer final wajib:
 7. Mengatur MySQL, environment aplikasi, permission, dan service.
 8. Melakukan backup file/database ZY4 sebelum update dan menangani kegagalan dengan aman.
 
-### Pratinjau pengembangan
+### Perintah installer remote (gerbang rilis masih tertutup)\n\nPerintah yang ditargetkan:\n\n```bash\nsudo bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)\n```\n\nBisa dijalankan dari `/root`, `/home/<user>`, atau direktori lain. Tidak menjalankan `git clone`; installer mengunduh arsip GitHub Release bertag dan menyiapkan aplikasi di `/var/www/zy4-nextptero`. Installer terlebih dahulu mewajibkan Pterodactyl valid di `/var/www/pterodactyl`, meminta domain landing dan panel secara terpisah, memeriksa DNS, membuat virtual host Nginx terpisah, serta meminta sertifikat Let's Encrypt melalui Certbot untuk kedua domain. Backup privat dibuat sebelum update.\n\nScript sengaja menolak instalasi sampai release ditandai siap produksi melalui file `.zy4-release-ready`. File penanda ini hanya boleh dimasukkan setelah aplikasi, installer, migrasi, dan deployment lulus CI serta QA produksi.\n\n### Pratinjau pengembangan
 
 ```bash
 git clone https://github.com/veruy2811/Zy4-nextptero.git
