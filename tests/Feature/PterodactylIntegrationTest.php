@@ -69,9 +69,10 @@ class PterodactylIntegrationTest extends TestCase
                 'data' => [],
                 'meta' => ['pagination' => ['total' => 0]],
             ], 200, ['X-Pterodactyl-Version' => '1.11.10']),
+            'panel.example.test/api/application/nodes/10/allocations*' => Http::response(['data' => [], 'meta' => ['pagination' => ['total' => 0]]]),
             'panel.example.test/api/application/nodes*' => Http::response([
-                'data' => [],
-                'meta' => ['pagination' => ['total' => 0]],
+                'data' => [['attributes' => ['id' => 10]]],
+                'meta' => ['pagination' => ['total' => 1]],
             ]),
             'panel.example.test/api/application/servers*' => Http::response([
                 'data' => [],
