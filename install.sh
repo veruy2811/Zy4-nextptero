@@ -210,6 +210,31 @@ if [[ -z "$DB_PASSWORD" ]]; then
 fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
 [[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
+say "Meminta konfigurasi SMTP untuk verifikasi email dan reset password..."
+MAIL_HOST_DEFAULT="smtp.example.com"; MAIL_PORT_DEFAULT="587"; MAIL_USERNAME_DEFAULT=""; MAIL_PASSWORD_DEFAULT=""; MAIL_SCHEME_DEFAULT="smtp"; MAIL_FROM_DEFAULT="noreply@$ACCOUNT_DOMAIN"; MAIL_FROM_NAME_DEFAULT="ZY4 Hosting"
+if [[ -f "$APP_DIR/.env" ]]; then
+  env_value() { local key="$1"; grep -m1 "^${key}=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
+  MAIL_HOST_DEFAULT="$(env_value MAIL_HOST)"; MAIL_HOST_DEFAULT="${MAIL_HOST_DEFAULT:-smtp.example.com}"
+  MAIL_PORT_DEFAULT="$(env_value MAIL_PORT)"; MAIL_PORT_DEFAULT="${MAIL_PORT_DEFAULT:-587}"
+  MAIL_USERNAME_DEFAULT="$(env_value MAIL_USERNAME)"; MAIL_PASSWORD_DEFAULT="$(env_value MAIL_PASSWORD)"
+  MAIL_SCHEME_DEFAULT="$(env_value MAIL_SCHEME)"; MAIL_SCHEME_DEFAULT="${MAIL_SCHEME_DEFAULT:-smtp}"
+  MAIL_FROM_DEFAULT="$(env_value MAIL_FROM_ADDRESS)"; MAIL_FROM_DEFAULT="${MAIL_FROM_DEFAULT:-noreply@$ACCOUNT_DOMAIN}"
+  MAIL_FROM_NAME_DEFAULT="$(env_value MAIL_FROM_NAME)"; MAIL_FROM_NAME_DEFAULT="${MAIL_FROM_NAME_DEFAULT:-ZY4 Hosting}"
+fi
+read -r -p "SMTP host [$MAIL_HOST_DEFAULT]: " input; MAIL_HOST="${input:-$MAIL_HOST_DEFAULT}"
+read -r -p "SMTP port [$MAIL_PORT_DEFAULT]: " input; MAIL_PORT="${input:-$MAIL_PORT_DEFAULT}"
+[[ "$MAIL_PORT" =~ ^[0-9]{1,5}$ ]] && (( MAIL_PORT >= 1 && MAIL_PORT <= 65535 )) || die "Port SMTP harus angka 1-65535."
+read -r -p "SMTP encryption (tls/ssl) [${MAIL_SCHEME_DEFAULT}]: " input; MAIL_SCHEME="${input:-$MAIL_SCHEME_DEFAULT}"
+case "$MAIL_SCHEME" in tls|smtp) MAIL_SCHEME="smtp";; ssl|smtps) MAIL_SCHEME="smtps";; *) die "Enkripsi SMTP harus tls atau ssl.";; esac
+read -r -p "SMTP username (boleh kosong jika relay tanpa autentikasi): " MAIL_USERNAME
+read -r -s -p "SMTP password (boleh kosong jika relay tanpa autentikasi): " MAIL_PASSWORD; printf '\n'
+if [[ -z "$MAIL_USERNAME" && -n "$MAIL_PASSWORD" ]]; then die "SMTP password tidak boleh diisi tanpa username."; fi
+if [[ -n "$MAIL_USERNAME" && -z "$MAIL_PASSWORD" ]]; then die "SMTP password wajib diisi jika username digunakan."; fi
+read -r -p "Alamat pengirim email [$MAIL_FROM_DEFAULT]: " input; MAIL_FROM_ADDRESS="${input:-$MAIL_FROM_DEFAULT}"
+[[ "$MAIL_FROM_ADDRESS" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "Alamat pengirim email tidak valid."
+read -r -p "Nama pengirim email [$MAIL_FROM_NAME_DEFAULT]: " input; MAIL_FROM_NAME="${input:-$MAIL_FROM_NAME_DEFAULT}"
+[[ -n "$MAIL_HOST" && "$MAIL_HOST" != *[[:space:]]* ]] || die "SMTP host tidak valid."
+[[ "$MAIL_HOST" != *$'\n'* && "$MAIL_PASSWORD" != *$'\n'* && "$MAIL_USERNAME" != *$'\n'* && "$MAIL_FROM_NAME" != *$'\n'* ]] || die "Konfigurasi SMTP tidak boleh mengandung baris baru."
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
@@ -305,6 +330,15 @@ set_env SESSION_LIFETIME 120
 set_env SESSION_ENCRYPT true
 set_env CACHE_STORE file
 set_env QUEUE_CONNECTION database
+set_env MAIL_MAILER smtp
+set_env MAIL_SCHEME "$MAIL_SCHEME"
+set_env MAIL_HOST "$MAIL_HOST"
+set_env MAIL_PORT "$MAIL_PORT"
+set_env MAIL_USERNAME "$MAIL_USERNAME"
+set_env MAIL_PASSWORD "$MAIL_PASSWORD"
+set_env MAIL_EHLO_DOMAIN "$ACCOUNT_DOMAIN"
+set_env MAIL_FROM_ADDRESS "$MAIL_FROM_ADDRESS"
+set_env MAIL_FROM_NAME "$MAIL_FROM_NAME"
 APP_KEY="$(grep '^APP_KEY=' "$STAGE_DIR/.env" | head -n1 | cut -d= -f2- || true)"
 if [[ -z "$APP_KEY" ]]; then
   APP_KEY="base64:$(openssl rand -base64 32)"
