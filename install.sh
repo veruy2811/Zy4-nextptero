@@ -8,6 +8,13 @@ IFS=$'\n\t'
 # This installer intentionally consumes a published GitHub Release archive (not git clone).
 
 readonly REPO="veruy2811/Zy4-nextptero"
+DEPLOYMENT_MODE="production"
+if [[ "${1:-}" == "--staging" && "$#" -eq 1 ]]; then DEPLOYMENT_MODE="staging"; elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
+else
+  DB_NAME="zy4_nextptero"; DB_USER="zy4_nextptero"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL=""
+fi
 readonly PTERO_DIR="/var/www/pterodactyl"
 readonly APP_DIR="/var/www/zy4-nextptero"
 readonly BACKUP_DIR="/var/backups/zy4-nextptero"
@@ -20,8 +27,6 @@ readonly LOG_FILE="/var/log/zy4-nextptero-install.log"
 LANDING_DOMAIN=""
 ACCOUNT_DOMAIN=""
 PTERODACTYL_DOMAIN=""
-DB_NAME="zy4_nextptero"
-DB_USER="zy4_nextptero"
 DB_PASSWORD=""
 RELEASE_URL=""
 BACKUP_PATH=""
