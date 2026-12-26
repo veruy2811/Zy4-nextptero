@@ -106,4 +106,33 @@ class PterodactylFileManagerTest extends TestCase
             ->get('http://account.zy4.test/servers/'.$order->id.'/files?directory=%2F..%2Fetc')
             ->assertStatus(422);
     }
+
+    public function test_customer_can_upload_file_using_signed_wings_url(): void
+    {
+        [$user, $order] = $this->order();
+        Http::fake(function ($request) {
+            if ($request->method() === 'GET' && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/files/upload')) {
+                return Http::response(['attributes' => ['url' => 'https://node.example.test/upload/file?token=signed-token']]);
+            }
+            if ($request->method() === 'POST' && str_starts_with($request->url(), 'https://node.example.test/upload/file')) {
+                return Http::response([], 204);
+            }
+            return Http::response([], 500);
+        });
+
+        $file = UploadedFile::fake()->createWithContent('config.yml', "motd: ZY4\\n");
+        $this->actingAs($user)
+            ->post('http://account.zy4.test/servers/'.$order->id.'/files/upload', [
+                'directory' => '/plugins',
+                'file' => $file,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        Http::assertSent(fn ($request) =>
+            $request->method() === 'POST'
+            && str_starts_with($request->url(), 'https://node.example.test/upload/file')
+        );
+    }
+
 }
