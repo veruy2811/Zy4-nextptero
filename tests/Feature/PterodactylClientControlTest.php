@@ -147,4 +147,29 @@ class PterodactylClientControlTest extends TestCase
         $this->assertNull(User::query()->findOrFail($user->id)->pterodactyl_client_api_key);
     }
 
+
+    public function test_client_api_key_is_not_forwarded_through_upstream_redirects(): void
+    {
+        $user = $this->customer();
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        $requestedUrls = [];
+        Http::fake(function ($request) use (&$requestedUrls) {
+            $requestedUrls[] = $request->url();
+
+            return Http::response('', 302, [
+                'Location' => 'https://attacker.example.test/collect',
+            ]);
+        });
+
+        $this->actingAs($user)
+            ->from('http://account.zy4.test/settings/pterodactyl-client')
+            ->put('http://account.zy4.test/settings/pterodactyl-client', [
+                'client_api_key' => 'ptlc_'.str_repeat('d', 40),
+            ])
+            ->assertSessionHasErrors(['client_api_key']);
+
+        $this->assertCount(1, $requestedUrls);
+        $this->assertSame('https://panel.example.test/api/client/account', $requestedUrls[0]);
+    }
+
 }
