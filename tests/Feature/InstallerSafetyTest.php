@@ -1,0 +1,33 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class InstallerSafetyTest extends TestCase
+{
+    public function test_installer_keeps_release_gate_and_existing_pterodactyl_separate(): void
+    {
+        $script = file_get_contents(base_path('install.sh'));
+
+        $this->assertIsString($script);
+        $this->assertStringContainsString('.zy4-release-ready', $script);
+        $this->assertStringContainsString('PTERODACTYL_DOMAIN', $script);
+        $this->assertStringContainsString('$PTERODACTYL_DOMAIN', $script);
+        $this->assertStringNotContainsString('git clone', $script);
+        $this->assertStringContainsString('zy4-nextptero-landing.conf', $script);
+        $this->assertStringContainsString('zy4-nextptero-account.conf', $script);
+        $this->assertStringNotContainsString('zy4-nextptero-panel.conf', $script);
+    }
+
+    public function test_installer_configures_large_uploads_and_restores_php_ini_on_failure(): void
+    {
+        $script = file_get_contents(base_path('install.sh'));
+
+        $this->assertStringContainsString('upload_max_filesize 128M', $script);
+        $this->assertStringContainsString('post_max_size 132M', $script);
+        $this->assertStringContainsString('client_max_body_size 132m;', $script);
+        $this->assertStringContainsString('PHP_INI_TOUCHED', $script);
+        $this->assertStringContainsString('php-fpm.ini', $script);
+    }
+}
