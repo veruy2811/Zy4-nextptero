@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\TopUpRequest;
-use App\\Models\\User;
-use App\\Services\\TopUpReviewService;
-use App\\Services\\WalletService;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Validation\\ValidationException;
-use Tests\\TestCase;
+use App\Models\TopUpRequest;
+use App\Models\User;
+use App\Services\TopUpReviewService;
+use App\Services\WalletService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
 
 class WalletServiceTest extends TestCase
 {
