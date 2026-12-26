@@ -211,10 +211,10 @@ fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
 [[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
 say "Meminta konfigurasi SMTP untuk verifikasi email dan reset password..."
-MAIL_HOST_DEFAULT="smtp.example.com"; MAIL_PORT_DEFAULT="587"; MAIL_USERNAME_DEFAULT=""; MAIL_PASSWORD_DEFAULT=""; MAIL_PASSWORD_KEEP=0; MAIL_SCHEME_DEFAULT="smtp"; MAIL_FROM_DEFAULT="noreply@$ACCOUNT_DOMAIN"; MAIL_FROM_NAME_DEFAULT="ZY4 Hosting"
+MAIL_HOST_DEFAULT=""; MAIL_PORT_DEFAULT="587"; MAIL_USERNAME_DEFAULT=""; MAIL_PASSWORD_DEFAULT=""; MAIL_PASSWORD_KEEP=0; MAIL_SCHEME_DEFAULT="smtp"; MAIL_FROM_DEFAULT="noreply@$ACCOUNT_DOMAIN"; MAIL_FROM_NAME_DEFAULT="ZY4 Hosting"
 if [[ -f "$APP_DIR/.env" ]]; then
   env_value() { local key="$1"; grep -m1 "^${key}=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
-  MAIL_HOST_DEFAULT="$(env_value MAIL_HOST)"; MAIL_HOST_DEFAULT="${MAIL_HOST_DEFAULT:-smtp.example.com}"
+  MAIL_HOST_DEFAULT="$(env_value MAIL_HOST)"; MAIL_HOST_DEFAULT="${MAIL_HOST_DEFAULT:-}"
   MAIL_PORT_DEFAULT="$(env_value MAIL_PORT)"; MAIL_PORT_DEFAULT="${MAIL_PORT_DEFAULT:-587}"
   MAIL_USERNAME_DEFAULT="$(env_value MAIL_USERNAME)"; MAIL_PASSWORD_DEFAULT="$(env_value MAIL_PASSWORD)"
   [[ -z "$MAIL_PASSWORD_DEFAULT" ]] || MAIL_PASSWORD_KEEP=1
