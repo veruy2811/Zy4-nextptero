@@ -146,4 +146,33 @@ class PterodactylFileManagerTest extends TestCase
         );
     }
 
+    public function test_file_manager_rejects_paths_with_more_than_ten_encoding_layers(): void
+    {
+        [$user, $order] = $this->order();
+        $path = '../etc';
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $path = rawurlencode($path);
+        }
+
+        $this->actingAs($user)
+            ->get('http://account.zy4.test/servers/'.$order->id.'/files?directory='.$path)
+            ->assertUnprocessable();
+    }
+
+    public function test_file_download_rejects_unencrypted_wings_urls(): void
+    {
+        [$user, $order] = $this->order();
+        Http::fake([
+            'panel.example.test/api/client/servers/server91/files/download*' => Http::response([
+                'attributes' => ['url' => 'http://node.example.test/download/file?token=signed-token'],
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->get('http://account.zy4.test/servers/'.$order->id.'/files/download?file=%2Fserver.properties')
+            ->assertStatus(500);
+
+        Http::assertNotSent(fn ($request) => str_starts_with($request->url(), 'http://node.example.test/'));
+    }
+
 }
