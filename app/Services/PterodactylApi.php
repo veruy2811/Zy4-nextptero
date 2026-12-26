@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Setting;
-use Illuminate\\Http\\Client\\PendingRequest;
-use Illuminate\\Support\\Facades\\Crypt;
-use Illuminate\\Support\\Facades\\Http;
+use App\Models\Setting;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 class PterodactylApi
@@ -21,7 +21,7 @@ class PterodactylApi
 
         try {
             $apiKey = Crypt::decryptString($encryptedKey);
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             throw new RuntimeException('Application API key tidak dapat dibuka. Simpan ulang API key di pengaturan.');
         }
 

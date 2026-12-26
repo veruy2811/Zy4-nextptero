@@ -1,18 +1,18 @@
 <?php
 
-namespace App\\Http\\Controllers\\Admin;
+namespace App\Http\Controllers\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\AdminAuditLog;
-use App\\Models\\PterodactylEgg;
-use App\\Models\\Setting;
-use App\\Services\\PterodactylApi;
-use Illuminate\\Contracts\\View\\View;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Crypt;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
+use App\Http\Controllers\Controller;
+use App\Models\AdminAuditLog;
+use App\Models\PterodactylEgg;
+use App\Models\Setting;
+use App\Services\PterodactylApi;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PterodactylController extends Controller
 {
@@ -69,7 +69,7 @@ class PterodactylController extends Controller
             ]);
 
             return back()->with('status', 'Koneksi API berhasil. Pterodactyl merespons dengan benar.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             AdminAuditLog::record('pterodactyl.connection.tested', null, [
                 'success' => false,
                 'error' => mb_substr($exception->getMessage(), 0, 300),
@@ -139,7 +139,7 @@ class PterodactylController extends Controller
             ]);
 
             return back()->with('status', count($catalog).' Egg berhasil disinkronkan dari '.count($nests).' Nest. Tidak ada resource Pterodactyl yang diubah.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             AdminAuditLog::record('pterodactyl.eggs.sync_failed', null, [
                 'error' => mb_substr($exception->getMessage(), 0, 300),
             ]);
