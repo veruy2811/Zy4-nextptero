@@ -18,7 +18,26 @@ class FileManagerController extends Controller
 
     private function safePath(?string $path): string
     {
-        $path = str_replace('\\', '/', trim((string) $path));
+        $decoded = trim((string) $path);
+
+        // Decode repeatedly so double-encoded traversal sequences cannot bypass checks.
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+
+        abort_if(
+            str_contains($decoded, "\0")
+                || preg_match('/[\x00-\x1F\x7F]/', $decoded)
+                || preg_match('/%(?:2e|2f|5c)/i', $decoded),
+            422,
+            'Path tidak valid.'
+        );
+
+        $path = str_replace('\\', '/', $decoded);
         $segments = array_values(array_filter(explode('/', $path), fn ($segment) => $segment !== '' && $segment !== '.'));
         abort_if(in_array('..', $segments, true), 422, 'Path tidak valid.');
 
