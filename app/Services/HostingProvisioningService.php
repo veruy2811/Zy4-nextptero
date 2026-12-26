@@ -39,6 +39,13 @@ class HostingProvisioningService
                 throw ValidationException::withMessages(['product' => 'Egg paket tidak ditemukan. Sinkronkan Egg Pterodactyl terlebih dahulu.']);
             }
 
+            $eggAvailable = $lockedProduct->egg_uuid
+                ? PterodactylEgg::query()->where('uuid', $lockedProduct->egg_uuid)->where('is_available', true)->exists()
+                : false;
+            if (! $eggAvailable) {
+                throw ValidationException::withMessages(['product' => 'Template Egg produk belum tersinkron atau tidak tersedia.']);
+            }
+
             $allowedNodeIds = array_values(array_unique(array_map('intval', $lockedProduct->allowed_node_ids ?? [])));
             if ($allowedNodeIds === []) {
                 throw ValidationException::withMessages(['product' => 'Admin belum mengizinkan Node untuk paket ini.']);
