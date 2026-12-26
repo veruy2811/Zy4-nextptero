@@ -114,7 +114,17 @@ class PterodactylController extends Controller
         try {
             $remoteNodes = $api->nodes();
             $remoteServers = $api->servers();
-            $externalUsage = $capacitySync->aggregate($remoteServers);
+            $nodeCapacityOverrides = [];
+            foreach ($remoteNodes as $remoteNode) {
+                $remoteNodeId = (int) ($remoteNode['id'] ?? 0);
+                if ($remoteNodeId > 0) {
+                    $nodeCapacityOverrides[$remoteNodeId] = [
+                        'memory_mb' => (int) ($remoteNode['memory'] ?? 0),
+                        'disk_mb' => (int) ($remoteNode['disk'] ?? 0),
+                    ];
+                }
+            }
+            $externalUsage = $capacitySync->aggregate($remoteServers, $nodeCapacityOverrides);
 
             $catalog = [];
 
