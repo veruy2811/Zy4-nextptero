@@ -68,6 +68,11 @@ class PterodactylApi
         return $this->getAllData('nodes/'.$nodeId.'/allocations');
     }
 
+    public function servers(): array
+    {
+        return $this->getAllData('servers');
+    }
+
     public function findServerByExternalId(string $externalId): ?array
     {
         $servers = $this->request()->get('servers', [

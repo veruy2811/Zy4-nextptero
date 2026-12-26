@@ -457,4 +457,26 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame('queued', $order->fresh()->status);
     }
 
+    public function test_checkout_queues_when_external_pterodactyl_servers_consume_node_ram(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylNode::where('pterodactyl_id', 10)->update(['external_used_memory_mb' => 64000]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'External RAM Usage');
+
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+    }
+
+    public function test_checkout_queues_when_external_pterodactyl_servers_consume_node_disk(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylNode::where('pterodactyl_id', 10)->update(['external_used_disk_mb' => 995000]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'External Disk Usage');
+
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+    }
+
 }

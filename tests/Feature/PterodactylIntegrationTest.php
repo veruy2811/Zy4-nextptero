@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PterodactylEgg;
+use App\Models\PterodactylNode;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -172,4 +173,84 @@ class PterodactylIntegrationTest extends TestCase
             ->get('http://account.zy4.test/admin/pterodactyl')
             ->assertForbidden();
     }
+    public function test_node_sync_counts_servers_created_outside_zy4_for_resource_capacity(): void
+    {
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('e', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/nodes*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 10,
+                        'name' => 'Singapore-01',
+                        'fqdn' => 'node1.example.test',
+                        'scheme' => 'https',
+                        'memory' => 65536,
+                        'disk' => 1000000,
+                        'maintenance_mode' => false,
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+            'panel.example.test/api/application/servers*' => Http::response([
+                'data' => [[
+                    'attributes' => [
+                        'id' => 55,
+                        'external_id' => 'manual-server-55',
+                        'node' => 10,
+                        'limits' => ['memory' => 4096, 'disk' => 20480],
+                    ],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+        ]);
+
+        $this->actingAs($this->admin())
+            ->post('http://account.zy4.test/admin/pterodactyl/sync-nodes')
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame(4096, $node->external_used_memory_mb);
+        $this->assertSame(20480, $node->external_used_disk_mb);
+        $this->assertNotNull($node->external_usage_synced_at);
+    }
+
+    public function test_failed_external_server_usage_sync_preserves_previous_node_capacity_snapshot(): void
+    {
+        PterodactylNode::create([
+            'pterodactyl_id' => 10,
+            'name' => 'Existing Node',
+            'fqdn' => 'node1.example.test',
+            'memory_mb' => 65536,
+            'disk_mb' => 1000000,
+            'external_used_memory_mb' => 8192,
+            'external_used_disk_mb' => 40960,
+            'is_available' => true,
+        ]);
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Setting::put('pterodactyl_api_key', Crypt::encryptString('ptla_'.str_repeat('f', 40)));
+
+        Http::fake([
+            'panel.example.test/api/application/nodes*' => Http::response([
+                'data' => [[
+                    'attributes' => ['id' => 10, 'name' => 'Updated Node', 'fqdn' => 'node1.example.test', 'memory' => 65536, 'disk' => 1000000],
+                ]],
+                'meta' => ['pagination' => ['total_pages' => 1]],
+            ]),
+            'panel.example.test/api/application/servers*' => Http::response(['errors' => [['detail' => 'Forbidden']]], 403),
+        ]);
+
+        $this->actingAs($this->admin())
+            ->post('http://account.zy4.test/admin/pterodactyl/sync-nodes')
+            ->assertRedirect()
+            ->assertSessionHasErrors('nodes');
+
+        $node = PterodactylNode::query()->where('pterodactyl_id', 10)->firstOrFail();
+        $this->assertSame('Existing Node', $node->name);
+        $this->assertSame(8192, $node->external_used_memory_mb);
+        $this->assertSame(40960, $node->external_used_disk_mb);
+    }
+
 }
