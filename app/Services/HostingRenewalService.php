@@ -45,6 +45,14 @@ class HostingRenewalService
             if (! in_array($locked->status, ['active', 'suspended'], true) || ! $locked->expires_at) {
                 throw ValidationException::withMessages(['renewal' => 'Server ini tidak dapat diperpanjang.']);
             }
+            $pendingRenewal = HostingOrderRenewal::query()
+                ->where('hosting_order_id', $locked->id)
+                ->where('status', 'processing')
+                ->lockForUpdate()
+                ->exists();
+            if ($pendingRenewal) {
+                throw ValidationException::withMessages(['renewal' => 'Perpanjangan sebelumnya masih diproses. Tunggu rekonsiliasi selesai sebelum mengirim permintaan baru.']);
+            }
             if (! $locked->product || $locked->billing_period === 'lifetime') {
                 throw ValidationException::withMessages(['renewal' => 'Paket lifetime tidak memerlukan perpanjangan.']);
             }
