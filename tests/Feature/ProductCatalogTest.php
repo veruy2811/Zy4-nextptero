@@ -17,6 +17,7 @@ class ProductCatalogTest extends TestCase
             'name' => 'Test User',
             'email' => ($admin ? 'admin' : 'customer').'-'.uniqid().'@example.test',
             'password' => 'password',
+            'email_verified_at' => now(),
         ]);
         $user->forceFill(['is_admin' => $admin])->save();
 
