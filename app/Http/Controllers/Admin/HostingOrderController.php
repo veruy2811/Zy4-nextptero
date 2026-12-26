@@ -57,8 +57,80 @@ class HostingOrderController extends Controller
         return back()->with('status', 'Server berhasil diaktifkan kembali.');
     }
 
+    public function assignAllocation(Request $request, HostingOrder $order): RedirectResponse
+    {
+        $data = $request->validate([
+            'allocation_id' => ['required', 'integer', 'exists:pterodactyl_allocations,pterodactyl_id'],
+        ]);
+
+        $allocation = DB::transaction(function () use ($order, $data): PterodactylAllocation {
+            $lockedOrder = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedOrder->status === 'queued', 422, 'Hanya pesanan antrean yang dapat diberi Allocation manual.');
+
+            $selected = PterodactylAllocation::query()
+                ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
+                ->where('pterodactyl_allocations.pterodactyl_id', (int) $data['allocation_id'])
+                ->where('pterodactyl_allocations.is_available', true)
+                ->where('pterodactyl_allocations.is_assigned', false)
+                ->where('pterodactyl_nodes.is_available', true)
+                ->where('pterodactyl_nodes.maintenance_mode', false)
+                ->whereNotIn('pterodactyl_allocations.pterodactyl_id', HostingOrder::query()
+                    ->whereKeyNot($lockedOrder->id)
+                    ->whereNotNull('allocation_id')
+                    ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
+                    ->select('allocation_id'))
+                ->select('pterodactyl_allocations.*')
+                ->lockForUpdate()
+                ->first();
+
+            abort_unless($selected, 422, 'Allocation sudah dipakai atau Node sedang tidak tersedia.');
+
+            $lockedOrder->forceFill(['allocation_id' => $selected->pterodactyl_id])->save();
+
+            return $selected;
+        }, 3);
+
+        AdminAuditLog::record('hosting_order.allocation_manually_assigned', $order, [
+            'allocation_id' => $allocation->pterodactyl_id,
+            'node_id' => $allocation->node_pterodactyl_id,
+            'outside_product_allowlist' => ! in_array(
+                (int) $allocation->node_pterodactyl_id,
+                array_map('intval', $order->product?->allowed_node_ids ?? []),
+                true
+            ),
+        ]);
+
+        $order->user?->notify(new \\App\\Notifications\\AccountActivityNotification([
+            'title' => 'Allocation pesanan ditetapkan',
+            'message' => 'Admin telah menetapkan lokasi server. Sistem akan melanjutkan provisioning otomatis.',
+            'url' => route('orders.show', $order),
+            'order_id' => $order->id,
+            'status' => 'info',
+        ]));
+
+        return back()->with('status', 'Allocation berhasil ditetapkan. Worker antrean akan melanjutkan provisioning otomatis.');
+    }
+
     public function show(HostingOrder $order): View
     {
-        return view('admin.orders.show', ['order' => $order->load(['user', 'product', 'allocation'])]);
+        $availableAllocations = PterodactylAllocation::query()
+            ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
+            ->where('pterodactyl_allocations.is_available', true)
+            ->where('pterodactyl_allocations.is_assigned', false)
+            ->where('pterodactyl_nodes.is_available', true)
+            ->where('pterodactyl_nodes.maintenance_mode', false)
+            ->whereNotIn('pterodactyl_allocations.pterodactyl_id', HostingOrder::query()
+                ->whereNotNull('allocation_id')
+                ->whereIn('status', ['queued', 'provisioning', 'active', 'suspended'])
+                ->select('allocation_id'))
+            ->select('pterodactyl_allocations.*', 'pterodactyl_nodes.name as node_name')
+            ->orderBy('pterodactyl_nodes.name')
+            ->orderBy('pterodactyl_allocations.port')
+            ->get();
+
+        return view('admin.orders.show', [
+            'order' => $order->load(['user', 'product', 'allocation']),
+            'availableAllocations' => $availableAllocations,
+        ]);
     }
 }
