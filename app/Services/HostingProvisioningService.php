@@ -115,7 +115,7 @@ class HostingProvisioningService
             }
 
             if ($locked->allocation_id) {
-                // Explicit admin assignment may override the product's Node allowlist.
+                $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
                 $reservedIds = HostingOrder::query()
                     ->where('id', '!=', $locked->id)
                     ->whereNotNull('allocation_id')
@@ -125,6 +125,7 @@ class HostingProvisioningService
                 $allocation = PterodactylAllocation::query()
                     ->join('pterodactyl_nodes', 'pterodactyl_nodes.pterodactyl_id', '=', 'pterodactyl_allocations.node_pterodactyl_id')
                     ->where('pterodactyl_allocations.pterodactyl_id', $locked->allocation_id)
+                    ->whereIn('pterodactyl_allocations.node_pterodactyl_id', $allowedNodeIds)
                     ->where('pterodactyl_allocations.is_available', true)
                     ->where('pterodactyl_allocations.is_assigned', false)
                     ->where('pterodactyl_nodes.is_available', true)
