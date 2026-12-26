@@ -57,6 +57,8 @@ class InstallerSafetyTest extends TestCase
     {
         $script = file_get_contents(base_path('install.sh'));
 
+        $this->assertStringContainsString('add_header X-Frame-Options DENY always;', $script);
+        $this->assertStringContainsString('add_header Strict-Transport-Security "max-age=31536000" always;', $script);
         $this->assertStringContainsString('umask 027', $script);
         $this->assertStringContainsString('chown -R root:www-data "$APP_DIR"', $script);
         $this->assertStringContainsString('chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"', $script);
