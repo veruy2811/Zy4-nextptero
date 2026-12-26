@@ -1,0 +1,29 @@
+<?php
+
+namespace Tests\\Feature;
+
+use Tests\\TestCase;
+
+class DomainRoutingTest extends TestCase
+{
+    public function test_landing_domain_returns_custom_landing_page(): void
+    {
+        $this->get('http://zy4.test/')
+            ->assertOk()
+            ->assertSee('Hosting yang siap mengikuti ambisi');
+    }
+
+    public function test_panel_domain_returns_custom_panel_page(): void
+    {
+        $this->get('http://panel.zy4.test/')
+            ->assertOk()
+            ->assertSee('ZY4 Control Center');
+    }
+
+    public function test_unconfigured_domain_does_not_show_application_pages(): void
+    {
+        $this->get('http://unknown.zy4.test/')
+            ->assertNotFound()
+            ->assertSee('Domain tidak dikenali');
+    }
+}
