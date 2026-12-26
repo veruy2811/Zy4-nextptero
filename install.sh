@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+# ZY4 NextPtero remote installer.
+# Run: bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)
+# This installer intentionally consumes a published GitHub Release archive (not git clone).
+
+readonly REPO="veruy2811/Zy4-nextptero"
+readonly PTERO_DIR="/var/www/pterodactyl"
+readonly APP_DIR="/var/www/zy4-nextptero"
+readonly BACKUP_DIR="/var/backups/zy4-nextptero"
+readonly NGINX_AVAILABLE="/etc/nginx/sites-available"
+readonly NGINX_ENABLED="/etc/nginx/sites-enabled"
+readonly WORK_DIR="$(mktemp -d -t zy4-install.XXXXXX)"
+readonly LOG_FILE="/var/log/zy4-nextptero-install.log"
+
+LANDING_DOMAIN=""
+PANEL_DOMAIN=""
+DB_NAME="zy4_nextptero"
+DB_USER="zy4_nextptero"
+DB_PASSWORD=""
+RELEASE_URL=""
+BACKUP_PATH=""
+MAINTENANCE_ENABLED=0
+NGINX_TOUCHED=0
+
+say(){ printf '\n\033[1;36m[ZY4]\033[0m %s\n' "$*"; }
+warn(){ printf '\n\033[1;33m[WARN]\033[0m %s\n' "$*" >&2; }
+die(){ printf '\n\033[1;31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+need(){ command -v "$1" >/dev/null 2>&1 || die "Perintah '$1' tidak ditemukan."; }
+valid_domain(){
+  local d="$1"
+  [[ "$d" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$ ]]
+}
+cleanup(){
+  local status=$?
+  if [[ "$status" -ne 0 ]]; then
+    warn "Installer berhenti dengan status $status. Log: $LOG_FILE"
+    if [[ "$NGINX_TOUCHED" -eq 1 ]]; then
+      warn "Perubahan Nginx mungkin sudah dibuat. Periksa konfigurasi sebelum menjalankan ulang."
+    fi
+    if [[ -n "$BACKUP_PATH" ]]; then
+      warn "Backup sebelum perubahan: $BACKUP_PATH"
+    fi
+  fi
+  rm -rf "$WORK_DIR"
+  exit "$status"
+}
+trap cleanup EXIT
+
+[[ $EUID -eq 0 ]] || die "Jalankan sebagai root: sudo bash <(curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh)"
+mkdir -p "$(dirname "$LOG_FILE")"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+say "ZY4 NextPtero installer — preflight"
+[[ -d "$PTERO_DIR" ]] || die "Pterodactyl wajib sudah terpasang di $PTERO_DIR. Instalasi dibatalkan."
+[[ -f "$PTERO_DIR/artisan" && -f "$PTERO_DIR/composer.json" && -f "$PTERO_DIR/.env" ]] || die "$PTERO_DIR bukan instalasi Pterodactyl Laravel yang valid (artisan/composer.json/.env tidak lengkap)."
+grep -q '"name"[[:space:]]*:[[:space:]]*"pterodactyl/panel"' "$PTERO_DIR/composer.json" || die "composer.json tidak mengidentifikasi pterodactyl/panel."
+[[ -d "$PTERO_DIR/storage" && -d "$PTERO_DIR/bootstrap" ]] || die "Struktur instalasi Pterodactyl tidak lengkap."
+
+[[ -f /etc/os-release ]] || die "OS tidak dikenali."
+. /etc/os-release
+case "${ID:-}" in ubuntu|debian) ;; *) die "Installer saat ini mendukung Ubuntu/Debian. OS terdeteksi: ${PRETTY_NAME:-unknown}";; esac
+
+for c in curl tar awk grep sed openssl; do need "$c"; done
+[[ -d "$NGINX_AVAILABLE" && -d "$NGINX_ENABLED" ]] || die "Nginx belum terpasang atau layout sites-available/sites-enabled tidak ditemukan."
+command -v nginx >/dev/null 2>&1 || die "Nginx belum terpasang."
+command -v php >/dev/null 2>&1 || die "PHP belum terpasang."
+php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") ? 0 : 1);' || die "ZY4 membutuhkan PHP 8.2 atau lebih baru."
+command -v mysql >/dev/null 2>&1 || die "MySQL/MariaDB client tidak ditemukan."
+command -v composer >/dev/null 2>&1 || die "Composer tidak ditemukan."
+
+PTERO_VERSION="$(php -r 'require "'"$PTERO_DIR"'/vendor/autoload.php"; echo defined("PTERODACTYL_VERSION") ? PTERODACTYL_VERSION : "unknown";' 2>/dev/null || true)"
+say "Pterodactyl ditemukan di $PTERO_DIR (versi: ${PTERO_VERSION:-unknown})."
+say "Installer tidak akan mengubah file inti Pterodactyl."
+
+if [[ -e "$APP_DIR" ]]; then
+  [[ -d "$APP_DIR" && -f "$APP_DIR/artisan" ]] || die "$APP_DIR sudah ada tetapi bukan instalasi ZY4 yang dikenali."
+  warn "Direktori aplikasi sudah ada. Mode update akan membuat backup sebelum mengganti source."
+fi
+
+read -r -p "Domain landing page (contoh: zy4next.com): " LANDING_DOMAIN
+read -r -p "Domain customer/admin panel (contoh: panel.zy4next.com): " PANEL_DOMAIN
+valid_domain "$LANDING_DOMAIN" || die "Domain landing tidak valid."
+valid_domain "$PANEL_DOMAIN" || die "Domain panel tidak valid."
+[[ "$LANDING_DOMAIN" != "$PANEL_DOMAIN" ]] || die "Domain landing dan panel harus berbeda."
+
+say "Memeriksa DNS domain..."
+SERVER_IPV4="$(curl -4fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
+[[ -n "$SERVER_IPV4" ]] || die "Tidak dapat mendeteksi IPv4 publik server. Periksa koneksi internet."
+for domain in "$LANDING_DOMAIN" "$PANEL_DOMAIN"; do
+  resolved="$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u || true)"
+  [[ -n "$resolved" ]] || die "DNS A untuk $domain belum ter-resolve."
+  grep -Fxq "$SERVER_IPV4" <<<"$resolved" || die "$domain tidak mengarah ke IPv4 server ($SERVER_IPV4). Hasil: $resolved"
+done
+say "Kedua domain mengarah ke $SERVER_IPV4."
+
+say "Mengambil metadata GitHub Release..."
+release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")" || die "Belum ada GitHub Release yang dipublikasikan atau GitHub API tidak dapat diakses."
+release_tag="$(printf '%s' "$release_json" | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["tag_name"] ?? "";')"
+[[ -n "$release_tag" ]] || die "GitHub belum memiliki release stabil. Installer tidak akan memasang branch main yang belum dirilis."
+RELEASE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
+say "Release terpilih: $release_tag"
+curl -fL --retry 3 "$RELEASE_URL" -o "$WORK_DIR/source.tar.gz" || die "Gagal mengunduh source release."
+mkdir -p "$WORK_DIR/source"
+tar -xzf "$WORK_DIR/source.tar.gz" -C "$WORK_DIR/source" --strip-components=1
+[[ -f "$WORK_DIR/source/composer.json" && -f "$WORK_DIR/source/artisan" ]] || die "Arsip release tidak memiliki source Laravel yang valid."
+[[ -f "$WORK_DIR/source/.zy4-release-ready" ]] || die "Release ini belum ditandai siap instalasi produksi (.zy4-release-ready tidak ditemukan)."
+grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$WORK_DIR/source/composer.json" || die "Arsip bukan paket ZY4 NextPtero."
+
+say "Memeriksa dependency release..."
+php -r '$j=json_decode(file_get_contents($argv[1]),true); exit(isset($j["require"]["laravel/framework"]) ? 0 : 1);' "$WORK_DIR/source/composer.json" || die "Dependency Laravel tidak ditemukan."
+composer validate --no-check-publish "$WORK_DIR/source/composer.json" || die "composer.json release tidak valid."
+
+say "Meminta konfigurasi database..."
+read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
+read -r -p "User database [$DB_USER]: " input; DB_USER="${input:-$DB_USER}"
+[[ "$DB_NAME" =~ ^[a-zA-Z0-9_]+$ && "$DB_USER" =~ ^[a-zA-Z0-9_]+$ ]] || die "Nama database/user hanya boleh berisi huruf, angka, underscore."
+read -r -s -p "Password database baru (kosong = dibuat otomatis): " DB_PASSWORD; printf '\n'
+if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
+
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+BACKUP_PATH="$BACKUP_DIR/zy4-$(date +%Y%m%d-%H%M%S).tar.gz"
+if [[ -d "$APP_DIR" ]]; then
+  say "Backup aplikasi lama..."
+  tar -czf "$BACKUP_PATH" -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
+fi
+
+say "Menyiapkan MySQL database dan user..."
+mysql -e "CREATE DATABASE IF NOT EXISTS `$DB_NAME` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -e "CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
+mysql -e "ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$(printf "%s" "$DB_PASSWORD" | sed "s/'/''/g")';"
+mysql -e "GRANT ALL PRIVILEGES ON `$DB_NAME`.* TO '$DB_USER'@'localhost'; FLUSH PRIVILEGES;"
+
+say "Memasang source ke $APP_DIR..."
+STAGE_DIR="/var/www/.zy4-nextptero-stage.$$"
+rm -rf "$STAGE_DIR"
+mkdir -p "$STAGE_DIR"
+cp -a "$WORK_DIR/source/." "$STAGE_DIR/"
+if [[ -d "$APP_DIR" ]]; then
+  [[ -f "$APP_DIR/.env" ]] && cp "$APP_DIR/.env" "$STAGE_DIR/.env"
+  [[ -d "$APP_DIR/storage/app/private" ]] && mkdir -p "$STAGE_DIR/storage/app" && cp -a "$APP_DIR/storage/app/private" "$STAGE_DIR/storage/app/"
+fi
+if [[ -f "$STAGE_DIR/.env" ]]; then
+  cp "$STAGE_DIR/.env" "$WORK_DIR/old.env"
+else
+  cp "$STAGE_DIR/.env.example" "$STAGE_DIR/.env"
+fi
+
+APP_KEY="$(grep '^APP_KEY=' "$STAGE_DIR/.env" | head -n1 | cut -d= -f2- || true)"
+if [[ -z "$APP_KEY" ]]; then APP_KEY="base64:$(openssl rand -base64 32)"; fi
+cat > "$STAGE_DIR/.env" <<EOF
+APP_NAME="ZY4 Hosting"
+APP_ENV=production
+APP_KEY=$APP_KEY
+APP_DEBUG=false
+APP_URL=https://$LANDING_DOMAIN
+LANDING_DOMAIN=$LANDING_DOMAIN
+PANEL_DOMAIN=$PANEL_DOMAIN
+APP_LOCALE=id
+APP_FALLBACK_LOCALE=en
+APP_MAINTENANCE_DRIVER=file
+LOG_CHANNEL=stack
+LOG_LEVEL=warning
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=$DB_NAME
+DB_USERNAME=$DB_USER
+DB_PASSWORD="$DB_PASSWORD"
+SESSION_DRIVER=file
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=true
+CACHE_STORE=file
+QUEUE_CONNECTION=database
+EOF
+
+mkdir -p "$STAGE_DIR/storage/framework/"{cache/data,sessions,views} "$STAGE_DIR/storage/logs" "$STAGE_DIR/bootstrap/cache"
+composer install --working-dir="$STAGE_DIR" --no-dev --no-interaction --prefer-dist --optimize-autoloader
+[[ -f "$STAGE_DIR/vendor/autoload.php" ]] || die "Composer tidak berhasil memasang dependency."
+php "$STAGE_DIR/artisan" key:generate --force --no-interaction
+php "$STAGE_DIR/artisan" config:clear
+php "$STAGE_DIR/artisan" migrate --force
+
+if [[ -d "$APP_DIR" ]]; then
+  OLD_DIR="/var/www/.zy4-nextptero-old.$$"
+  mv "$APP_DIR" "$OLD_DIR"
+fi
+mv "$STAGE_DIR" "$APP_DIR"
+chown -R www-data:www-data "$APP_DIR"
+find "$APP_DIR" -type d -exec chmod 755 {} \;
+find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 775 {} \;
+
+say "Membuat virtual host Nginx terpisah..."
+NGINX_TOUCHED=1
+for item in landing panel; do
+  if [[ "$item" == landing ]]; then domain="$LANDING_DOMAIN"; else domain="$PANEL_DOMAIN"; fi
+  cat > "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $domain;
+    root $APP_DIR/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 10m;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    location / {
+        try_files \$uri \$uri/ /index.php?\$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    location ~ \.php$ {
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT \$realpath_root;
+    }
+
+    location ~ /\. { deny all; }
+}
+EOF
+  ln -sfn "$NGINX_AVAILABLE/zy4-nextptero-$item.conf" "$NGINX_ENABLED/zy4-nextptero-$item.conf"
+done
+
+# Resolve the active PHP-FPM socket instead of assuming a versioned path.
+FPM_SOCKET="$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print -quit 2>/dev/null || true)"
+[[ -n "$FPM_SOCKET" ]] || die "PHP-FPM socket tidak ditemukan di /run/php."
+for item in landing panel; do
+  sed -i "s#unix:/run/php/php-fpm.sock#unix:$FPM_SOCKET#" "$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
+done
+
+nginx -t || die "Konfigurasi Nginx tidak valid. Periksa file zy4-nextptero-*."
+systemctl reload nginx
+
+say "Memasang SSL Certbot untuk kedua domain..."
+if ! command -v certbot >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y certbot python3-certbot-nginx
+fi
+read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
+[[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
+certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" -d "$PANEL_DOMAIN" || die "Penerbitan SSL gagal. Pastikan DNS, port 80/443, dan firewall benar."
+certbot renew --dry-run || die "Uji pembaruan SSL gagal."
+
+say "Pemeriksaan akhir..."
+nginx -t
+systemctl reload nginx
+curl -fsSI "https://$LANDING_DOMAIN" >/dev/null || die "Landing domain belum merespons HTTPS."
+curl -fsSI "https://$PANEL_DOMAIN" >/dev/null || die "Panel domain belum merespons HTTPS."
+php "$APP_DIR/artisan" optimize:clear
+chown -R www-data:www-data "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"
+
+say "Instalasi selesai. Landing: https://$LANDING_DOMAIN"
+say "Panel: https://$PANEL_DOMAIN"
+say "Pterodactyl asli tetap berada di $PTERO_DIR."
+say "Backup (jika update): ${BACKUP_PATH:-tidak ada instalasi lama}."
+say "Catatan: pastikan release ini telah melewati CI dan QA sebelum digunakan di production."
