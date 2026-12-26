@@ -101,7 +101,7 @@ class HostingRenewalTest extends TestCase
         [$user, $order] = $this->fixture('suspended');
         $oldExpiry = $order->expires_at->copy();
         Http::fake([
-            'panel.example.test/api/application/servers/800/unsuspend' => Http::response(['errors' => [['detail' => 'API unavailable']]], 503),
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::response(['errors' => [['detail' => 'Invalid unsuspend request']]], 422),
         ]);
 
         try {
@@ -126,6 +126,38 @@ class HostingRenewalTest extends TestCase
         $renewal = app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
 
         $this->assertSame(15000, $renewal->amount);
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+    }
+
+
+    public function test_ambiguous_unsuspend_keeps_debit_until_scheduled_recovery_confirms_result(): void
+    {
+        [$user, $order] = $this->fixture('suspended');
+        $oldExpiry = $order->expires_at->copy();
+        Http::fake([
+            'panel.example.test/api/application/servers/800/unsuspend' => Http::sequence()
+                ->push(['errors' => [['detail' => 'Upstream timeout after processing']]], 503)
+                ->push([], 204),
+        ]);
+
+        try {
+            app(HostingRenewalService::class)->renew($user, $order, (string) Str::uuid());
+            $this->fail('Expected ambiguous unsuspend result to require reconciliation.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('Saldo tetap ditahan', $exception->errors()['renewal'][0]);
+        }
+
+        $renewal = HostingOrderRenewal::query()->firstOrFail();
+        $this->assertSame('processing', $renewal->status);
+        $this->assertSame('suspended', $order->fresh()->status);
+        $this->assertTrue($order->fresh()->expires_at->greaterThan($oldExpiry));
+        $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
+
+        $recovered = app(HostingRenewalService::class)->recoverPending();
+
+        $this->assertSame(1, $recovered);
+        $this->assertSame('paid', $renewal->fresh()->status);
+        $this->assertSame('active', $order->fresh()->status);
         $this->assertDatabaseHas('wallets', ['user_id' => $user->id, 'balance' => 35000]);
     }
 
