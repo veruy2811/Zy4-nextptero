@@ -162,6 +162,76 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_customer_can_update_profile_name(): void
+    {
+        $user = User::create([
+            'name' => 'Before Name',
+            'email' => 'profile-name@example.test',
+            'password' => 'secure-password-123',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->put('http://account.zy4.test/settings/profile', [
+                'name' => 'After Name',
+                'email' => $user->email,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertSame('After Name', $user->fresh()->name);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_changing_profile_email_requires_new_verification(): void
+    {
+        Notification::fake();
+        $user = User::create([
+            'name' => 'Profile Email',
+            'email' => 'profile-old@example.test',
+            'password' => 'secure-password-123',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->put('http://account.zy4.test/settings/profile', [
+                'name' => $user->name,
+                'email' => 'profile-new@example.test',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertSame('profile-new@example.test', $user->fresh()->email);
+        $this->assertNull($user->fresh()->email_verified_at);
+        Notification::assertSentTo($user->fresh(), VerifyEmail::class);
+    }
+
+    public function test_customer_can_change_password_only_with_current_password(): void
+    {
+        $user = User::create([
+            'name' => 'Password Profile',
+            'email' => 'profile-password@example.test',
+            'password' => 'old-password-123',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->put('http://account.zy4.test/settings/password', [
+                'current_password' => 'wrong-password',
+                'password' => 'new-password-456',
+                'password_confirmation' => 'new-password-456',
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->put('http://account.zy4.test/settings/password', [
+            'current_password' => 'old-password-123',
+            'password' => 'new-password-456',
+            'password_confirmation' => 'new-password-456',
+        ])->assertRedirect()->assertSessionHas('password_status');
+
+        $this->assertTrue(Hash::check('new-password-456', $user->fresh()->password));
+    }
+
     public function test_guest_is_redirected_to_login_before_opening_dashboard(): void
     {
         $this->get('http://account.zy4.test/dashboard')->assertRedirect(route('panel.login'));
