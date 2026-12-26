@@ -407,7 +407,6 @@ class HostingProvisioningTest extends TestCase
             'pterodactyl_server_id' => 899,
             'server_identifier' => 'srv899',
             'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
-            'external_usage_synced_at' => now(),
             'expires_at' => now()->addMonth(),
         ]);
 
