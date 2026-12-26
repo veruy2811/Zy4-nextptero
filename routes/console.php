@@ -210,6 +210,6 @@ Artisan::command('zy4:process-queued-orders {--limit=20 : Maximum orders to proc
     }
 
     $this->info($processed.' queued order berhasil diproses.');
-})->purpose('Memproses antrean server saat Allocation tersedia.');
+})->purpose('Memproses order antrean setelah admin menetapkan Allocation.');
 
 Schedule::command('zy4:process-queued-orders')->everyMinute()->withoutOverlapping();
