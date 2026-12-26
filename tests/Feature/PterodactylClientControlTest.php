@@ -121,4 +121,30 @@ class PterodactylClientControlTest extends TestCase
             ->post('http://account.zy4.test/servers/'.$order->id.'/power', ['signal' => 'start'])
             ->assertNotFound();
     }
+
+    public function test_client_api_key_validation_does_not_expose_remote_api_errors(): void
+    {
+        $user = $this->customer();
+        Setting::put('pterodactyl_url', 'https://panel.example.test');
+        Http::fake([
+            'panel.example.test/api/client/account' => Http::response([
+                'errors' => [['detail' => 'REMOTE_INTERNAL_SECRET']],
+            ], 500),
+        ]);
+
+        $this->actingAs($user)
+            ->from('http://account.zy4.test/settings/pterodactyl-client')
+            ->put('http://account.zy4.test/settings/pterodactyl-client', [
+                'client_api_key' => 'ptlc_'.str_repeat('c', 40),
+            ])
+            ->assertRedirect('http://account.zy4.test/settings/pterodactyl-client')
+            ->assertSessionHasErrors(['client_api_key']);
+
+        $this->assertStringNotContainsString(
+            'REMOTE_INTERNAL_SECRET',
+            session()->get('errors')->first('client_api_key')
+        );
+        $this->assertNull(User::query()->findOrFail($user->id)->pterodactyl_client_api_key);
+    }
+
 }
