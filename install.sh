@@ -217,6 +217,12 @@ say "Memeriksa dependency release..."
 say "Meminta konfigurasi database..."
 read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
 read -r -p "User database [$DB_USER]: " input; DB_USER="${input:-$DB_USER}"
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  [[ "$DB_NAME" == "zy4_nextptero_staging" ]] || die "Mode staging hanya boleh memakai database zy4_nextptero_staging."
+  [[ "$DB_USER" == "zy4_nextptero_staging" ]] || die "Mode staging hanya boleh memakai user database zy4_nextptero_staging."
+  PTERO_DB_NAME="$(grep -m1 '^DB_DATABASE=' "$PTERO_DIR/.env" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true)"
+  [[ -n "$PTERO_DB_NAME" && "$PTERO_DB_NAME" != "$DB_NAME" ]] || die "Database staging tidak boleh sama dengan database Pterodactyl atau database Pterodactyl tidak dapat diverifikasi."
+fi
 [[ "$DB_NAME" =~ ^[a-zA-Z0-9_]+$ && "$DB_USER" =~ ^[a-zA-Z0-9_]+$ ]] || die "Nama database/user hanya boleh berisi huruf, angka, underscore."
 if [[ -d "$APP_DIR" && -f "$APP_DIR/.env" ]]; then
   DB_PASSWORD="$(grep '^DB_PASSWORD=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true)"
