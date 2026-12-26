@@ -10,6 +10,7 @@ Dokumen ini khusus untuk VPS staging yang terpisah dari produksi. Mode staging m
 - `.env` menggunakan `APP_ENV=staging`.
 - Jika direktori aplikasi sudah ada, mode staging menolak menimpa aplikasi yang bukan `APP_ENV=staging` atau memakai database selain database staging.
 - Installer menolak `/var/www/zy4-nextptero` jika berupa symbolic link, serta menolak domain landing/account yang sudah dipakai vhost Nginx lain.
+- Batas PHP staging ditulis ke `public/.user.ini`; konfigurasi PHP-FPM global yang juga dipakai Pterodactyl tidak diubah oleh mode staging.
 - Nama database dan user staging dikunci ke `zy4_nextptero_staging`; nama database Pterodactyl dibaca dan dibandingkan sebelum perubahan.
 - Mode produksi tetap memerlukan GitHub Release resmi dan file `.zy4-release-ready`.
 - Mode staging tetap membuat vhost landing/account, mengatur PHP-FPM, scheduler, dan sertifikat untuk domain yang dimasukkan. Karena itu, gunakan domain yang memang diarahkan ke VPS staging.
