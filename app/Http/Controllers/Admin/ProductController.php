@@ -39,7 +39,7 @@ class ProductController extends Controller
 
     public function edit(Product $product): View
     {
-        return view('admin.products.form', ['product' => $product, 'nodes' => PterodactylNode::query()->where('is_available', true)->where('maintenance_mode', false)->orderBy('name')->get()]);
+        return view('admin.products.form', ['product' => $product, 'nodes' => PterodactylNode::query()->where('is_available', true)->where('maintenance_mode', false)->orderBy('name')->get(), 'eggs' => PterodactylEgg::query()->where('is_available', true)->orderBy('nest_name')->orderBy('name')->get()]);
     }
 
     public function update(Request $request, Product $product): RedirectResponse

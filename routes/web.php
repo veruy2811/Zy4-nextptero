@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\HostingOrderController as AdminHostingOrderController;
 use App\Http\Controllers\Admin\PterodactylController as AdminPterodactylController;
 use App\Http\Controllers\Admin\TopUpController as AdminTopUpController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\PasswordController;
@@ -15,10 +16,11 @@ use App\Http\Controllers\ServerControlController;
 use App\Http\Controllers\FileManagerController;
 use App\Http\Controllers\ServerResourceController;
 use App\Http\Controllers\TopUpController;
+use App\Models\Product;
 use Illuminate\Support\Facades\Route;
 
 Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
-    Route::get('/', fn () => view('landing'))->name('landing');
+    Route::get('/', fn () => view('landing', ['featuredProducts' => Product::available()->orderBy('sort_order')->orderBy('price')->limit(3)->get()]))->name('landing');
     Route::get('/products', [ProductController::class, 'index'])->name('products.index');
     Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show');
 });
@@ -92,6 +94,9 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
                 Route::post('/pterodactyl/sync-allocations', [AdminPterodactylController::class, 'syncAllocations'])->middleware('throttle:2,10')->name('pterodactyl.sync-allocations');
                 Route::post('/pterodactyl/sync-eggs', [AdminPterodactylController::class, 'syncEggs'])->middleware('throttle:2,10')->name('pterodactyl.sync-eggs');
 
+                Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+                Route::get('/users/{user}', [AdminUserController::class, 'show'])->name('users.show');
+                Route::post('/users/{user}/wallet', [AdminUserController::class, 'adjustWallet'])->middleware('throttle:10,1')->name('users.wallet');
                 Route::get('/orders', [AdminHostingOrderController::class, 'index'])->name('orders.index');
                 Route::get('/orders/{order}', [AdminHostingOrderController::class, 'show'])->name('orders.show');
 

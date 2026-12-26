@@ -17,6 +17,7 @@ class TopUpController extends Controller
         return view('topups.index', [
             'requests' => auth()->user()->topUpRequests()->latest()->paginate(15),
             'balance' => (int) (auth()->user()->wallet?->balance ?? 0),
+            'transactions' => auth()->user()->wallet?->transactions()->latest()->paginate(20) ?? collect(),
         ]);
     }
 
