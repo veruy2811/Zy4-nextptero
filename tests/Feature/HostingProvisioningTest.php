@@ -37,6 +37,7 @@ class HostingProvisioningTest extends TestCase
             'billing_period' => 'monthly',
             'ram_mb' => 2048,
             'disk_mb' => 10240,
+            'external_usage_synced_at' => now(),
             'cpu_percent' => 200,
             'io_weight' => 500,
             'backup_limit' => 1,
@@ -75,6 +76,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'node1.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
+            'external_usage_synced_at' => now(),
             'maintenance_mode' => false,
             'is_available' => true,
         ]);
@@ -226,6 +228,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'preferred.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
+            'external_usage_synced_at' => now(),
             'priority' => 500,
             'is_available' => true,
             'maintenance_mode' => false,
@@ -259,6 +262,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'node20.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
+            'external_usage_synced_at' => now(),
             'is_available' => true,
             'maintenance_mode' => false,
         ]);
@@ -306,6 +310,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'node2.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
+            'external_usage_synced_at' => now(),
             'maintenance_mode' => false,
             'is_available' => true,
         ]);
@@ -330,6 +335,7 @@ class HostingProvisioningTest extends TestCase
             'pterodactyl_server_id' => 899,
             'server_identifier' => 'srv899',
             'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
+            'external_usage_synced_at' => now(),
             'expires_at' => now()->addMonth(),
         ]);
 
@@ -370,6 +376,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'node2.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 1000000,
+            'external_usage_synced_at' => now(),
             'priority' => 100,
             'maintenance_mode' => false,
             'is_available' => true,
@@ -402,6 +409,7 @@ class HostingProvisioningTest extends TestCase
             'pterodactyl_server_id' => 899,
             'server_identifier' => 'srv899',
             'product_snapshot' => ['ram_mb' => 60000, 'disk_mb' => 900000],
+            'external_usage_synced_at' => now(),
             'expires_at' => now()->addMonth(),
         ]);
 
@@ -436,6 +444,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'capacity.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 100000,
+            'external_usage_synced_at' => now(),
             'is_available' => true,
             'maintenance_mode' => false,
         ]);
@@ -494,6 +503,21 @@ class HostingProvisioningTest extends TestCase
         $this->assertNull($order->allocation_id);
     }
 
+    public function test_checkout_queues_when_external_capacity_snapshot_is_stale(): void
+    {
+        [$user, $product] = $this->fixture();
+        PterodactylNode::where('pterodactyl_id', 10)->update([
+            'external_used_memory_mb' => 0,
+            'external_used_disk_mb' => 0,
+            'external_usage_synced_at' => now()->subMinutes(11),
+        ]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product->fresh(), 'Stale Capacity Snapshot');
+
+        $this->assertSame('queued', $order->status);
+        $this->assertNull($order->allocation_id);
+    }
+
     public function test_nodes_without_known_ram_or_disk_capacity_are_not_selected(): void
     {
         [$user, $product] = $this->fixture();
@@ -517,6 +541,7 @@ class HostingProvisioningTest extends TestCase
             'fqdn' => 'manual-unlimited.example.test',
             'memory_mb' => 65536,
             'disk_mb' => 100000,
+            'external_usage_synced_at' => now(),
             'external_used_memory_mb' => 1,
             'is_available' => true,
             'maintenance_mode' => false,
