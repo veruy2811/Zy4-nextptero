@@ -322,6 +322,33 @@ class HostingProvisioningService
                 ]);
             }
 
+            // A successful empty lookup immediately after a 5xx/transport
+            // failure is not proof that the create request did not commit remotely.
+            // Leave the order reserved; the scheduled recovery command rechecks it
+            // after the consistency window before deciding whether to refund.
+            $ambiguousRemoteFailure = $exception instanceof \\Illuminate\\Http\\Client\\ConnectionException
+                || ($exception instanceof \\Illuminate\\Http\\Client\\RequestException
+                    && $exception->response?->serverError());
+
+            if ($ambiguousRemoteFailure) {
+                $order->forceFill([
+                    'provisioning_error' => mb_substr(
+                        'Pterodactyl menerima atau mungkin menerima permintaan create tetapi respons tidak pasti. Order menunggu rekonsiliasi otomatis. External ID: '.$order->uuid.'. Detail: '.$exception->getMessage(),
+                        0,
+                        4000
+                    ),
+                ])->save();
+
+                AdminAuditLog::record('hosting_order.provisioning_reconciliation_required', $order, [
+                    'external_id' => $order->uuid,
+                    'error' => mb_substr($exception->getMessage(), 0, 500),
+                ]);
+
+                throw ValidationException::withMessages([
+                    'provisioning' => 'Respons Pterodactyl tidak pasti. Saldo dan Allocation tetap ditahan sementara sistem memeriksa ulang server secara otomatis. Jangan melakukan pembelian ulang.',
+                ]);
+            }
+
             if ($createdServerId) {
                 try {
                     $this->api->deleteServer($createdServerId);
