@@ -26,7 +26,7 @@ class PterodactylController extends Controller
             'eggs' => PterodactylEgg::query()->where('is_available', true)->orderBy('nest_name')->orderBy('name')->limit(100)->get(),
             'eggCount' => PterodactylEgg::query()->where('is_available', true)->count(),
             'lastEggSync' => Setting::value('pterodactyl_eggs_last_sync'),
-            'nodes' => PterodactylNode::query()->where('is_available', true)->orderBy('name')->get(),
+            'nodes' => PterodactylNode::query()->where('is_available', true)->orderByDesc('priority')->orderBy('name')->get(),
             'nodeCount' => PterodactylNode::query()->where('is_available', true)->count(),
             'lastNodeSync' => Setting::value('pterodactyl_nodes_last_sync'),
             'allocationCount' => \App\Models\PterodactylAllocation::query()->where('is_available', true)->where('is_assigned', false)->count(),
@@ -83,6 +83,28 @@ class PterodactylController extends Controller
 
             return back()->withErrors(['connection' => 'Tes koneksi gagal: '.$exception->getMessage()]);
         }
+    }
+
+    public function updateNodePriorities(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'priorities' => ['required', 'array'],
+            'priorities.*' => ['required', 'integer', 'min:0', 'max:10000'],
+        ]);
+
+        DB::transaction(function () use ($data): void {
+            foreach ($data['priorities'] as $nodeId => $priority) {
+                PterodactylNode::query()
+                    ->where('pterodactyl_id', (int) $nodeId)
+                    ->update(['priority' => (int) $priority]);
+            }
+        });
+
+        AdminAuditLog::record('pterodactyl.nodes.priority_updated', null, [
+            'priorities' => $data['priorities'],
+        ]);
+
+        return back()->with('status', 'Prioritas Node berhasil disimpan. Nilai lebih tinggi akan dipilih lebih dahulu.');
     }
 
     public function syncNodes(PterodactylApi $api): RedirectResponse

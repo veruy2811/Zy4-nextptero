@@ -95,6 +95,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
                 Route::get('/pterodactyl', [AdminPterodactylController::class, 'settings'])->name('pterodactyl.settings');
                 Route::put('/pterodactyl', [AdminPterodactylController::class, 'update'])->name('pterodactyl.update');
                 Route::post('/pterodactyl/test', [AdminPterodactylController::class, 'test'])->middleware('throttle:5,1')->name('pterodactyl.test');
+                Route::post('/pterodactyl/node-priorities', [AdminPterodactylController::class, 'updateNodePriorities'])->name('pterodactyl.node-priorities');
                 Route::post('/pterodactyl/sync-nodes', [AdminPterodactylController::class, 'syncNodes'])->middleware('throttle:2,10')->name('pterodactyl.sync-nodes');
                 Route::post('/pterodactyl/sync-allocations', [AdminPterodactylController::class, 'syncAllocations'])->middleware('throttle:2,10')->name('pterodactyl.sync-allocations');
                 Route::post('/pterodactyl/sync-eggs', [AdminPterodactylController::class, 'syncEggs'])->middleware('throttle:2,10')->name('pterodactyl.sync-eggs');
@@ -104,6 +105,7 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
                 Route::post('/users/{user}/wallet', [AdminUserController::class, 'adjustWallet'])->middleware('throttle:10,1')->name('users.wallet');
                 Route::get('/orders', [AdminHostingOrderController::class, 'index'])->name('orders.index');
                 Route::get('/orders/{order}', [AdminHostingOrderController::class, 'show'])->name('orders.show');
+                Route::post('/orders/{order}/allocation', [AdminHostingOrderController::class, 'assignAllocation'])->name('orders.allocation');
                 Route::post('/orders/{order}/suspend', [AdminHostingOrderController::class, 'suspend'])->name('orders.suspend');
                 Route::post('/orders/{order}/unsuspend', [AdminHostingOrderController::class, 'unsuspend'])->name('orders.unsuspend');
 
