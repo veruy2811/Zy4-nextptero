@@ -175,4 +175,34 @@ class PterodactylFileManagerTest extends TestCase
         Http::assertNotSent(fn ($request) => str_starts_with($request->url(), 'http://node.example.test/'));
     }
 
+
+    public function test_file_upload_rejects_wings_redirect_instead_of_reporting_success(): void
+    {
+        [$user, $order] = $this->order();
+        $requestedUrls = [];
+        Http::fake(function ($request) use (&$requestedUrls) {
+            $requestedUrls[] = $request->url();
+            if ($request->method() === 'GET' && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/files/upload')) {
+                return Http::response(['attributes' => ['url' => 'https://node.example.test/upload/file?token=signed-token']]);
+            }
+            if ($request->method() === 'POST' && str_starts_with($request->url(), 'https://node.example.test/upload/file')) {
+                return Http::response('', 302, ['Location' => 'https://attacker.example.test/collect']);
+            }
+
+            return Http::response([], 500);
+        });
+
+        $file = UploadedFile::fake()->createWithContent('config.yml', "motd: ZY4\\n");
+        $this->actingAs($user)
+            ->post('http://account.zy4.test/servers/'.$order->id.'/files/upload', [
+                'directory' => '/plugins',
+                'file' => $file,
+            ])
+            ->assertStatus(500)
+            ->assertSessionMissing('status');
+
+        $this->assertCount(2, $requestedUrls);
+        $this->assertStringStartsWith('https://node.example.test/upload/file', $requestedUrls[1]);
+    }
+
 }
