@@ -206,6 +206,9 @@ if [[ "$ACTION" == update ]]; then
   DB_NAME="$(read_app_env DB_DATABASE)"
   DB_USER="$(read_app_env DB_USERNAME)"
   [[ -n "$DB_NAME" && -n "$DB_USER" ]] || die "DB_DATABASE/DB_USERNAME tidak ditemukan di .env; update dibatalkan."
+  PTERO_DB_NAME="$(awk -F= '$1=="DB_DATABASE"{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$PTERO_DIR/.env")"
+  PTERO_DB_USER="$(awk -F= '$1=="DB_USERNAME"{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$PTERO_DIR/.env")"
+  [[ "$DB_NAME" != "$PTERO_DB_NAME" && "$DB_USER" != "$PTERO_DB_USER" ]] || die "Database/user ZY4 sama dengan database/user Pterodactyl; update ditolak demi proteksi panel."
   ACTION=install
   say "Mode UPDATE aktif: database $DB_NAME dan user $DB_USER akan dipertahankan."
 fi
