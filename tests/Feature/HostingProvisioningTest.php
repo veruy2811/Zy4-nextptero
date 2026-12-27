@@ -669,4 +669,45 @@ class HostingProvisioningTest extends TestCase
         $this->assertSame('queued', $order->fresh()->status);
     }
 
+    public function test_required_synced_egg_variables_block_worker_until_admin_supplies_them(): void
+    {
+        [$user, $product] = $this->fixture();
+        $egg = PterodactylEgg::where('uuid', 'minecraft-paper-uuid')->firstOrFail();
+        $config = $egg->config;
+        $config['variables'][] = ['attributes' => [
+            'name' => 'RCON Password',
+            'env_variable' => 'RCON_PASS',
+            'default_value' => '',
+            'rules' => 'required|string|min:8',
+            'user_viewable' => true,
+            'user_editable' => true,
+        ]];
+        $egg->update(['config' => $config]);
+
+        $order = app(HostingProvisioningService::class)->purchase($user, $product, 'RCON Variable Server');
+        $order->forceFill(['allocation_id' => 321])->save();
+
+        $blocked = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+
+        $this->assertNull($blocked);
+        $this->assertSame('queued', $order->fresh()->status);
+        $this->assertStringContainsString('RCON_PASS', $order->fresh()->provisioning_error);
+        Http::assertNothingSent();
+
+        $snapshot = $order->fresh()->product_snapshot;
+        $snapshot['environment_encrypted']['RCON_PASS'] = Crypt::encryptString('unique-rcon-password-123');
+        unset($snapshot['environment']['RCON_PASS']);
+        $this->assertNotSame('unique-rcon-password-123', $snapshot['environment_encrypted']['RCON_PASS']);
+        $order->fresh()->forceFill(['product_snapshot' => $snapshot, 'provisioning_error' => null])->save();
+        $this->fakeSuccessfulPterodactylApi();
+
+        $processed = app(HostingProvisioningService::class)->processQueuedOrder($order->fresh());
+
+        $this->assertSame('active', $processed?->status);
+        Http::assertSent(function ($request) {
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/servers')
+                && ($request['environment']['RCON_PASS'] ?? null) === 'unique-rcon-password-123';
+        });
+    }
+
 }

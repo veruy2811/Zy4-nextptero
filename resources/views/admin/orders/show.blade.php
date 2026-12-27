@@ -9,4 +9,40 @@
 @if($order->status==='suspended')
 <form method="post" action="{{ route('admin.orders.unsuspend',$order) }}">@csrf<button type="submit">Aktifkan kembali</button></form>
 @endif
-@if($order->status==='queued')<section class="card"><h2>Atur Allocation manual</h2><p class="muted">Pilih Allocation dari Node yang telah diizinkan untuk produk ini. Provisioning baru berjalan setelah admin menetapkan Allocation.</p><form method="post" action="{{ route('admin.orders.allocation',$order) }}">@csrf<label for="allocation_id">Node / Allocation</label><select id="allocation_id" name="allocation_id" required style="display:block;width:100%;margin:10px 0;padding:12px;background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px"><option value="">Pilih Allocation</option>@foreach($availableAllocations as $allocation)<option value="{{ $allocation->pterodactyl_id }}" @selected($order->allocation_id===$allocation->pterodactyl_id)>{{ $allocation->node_name }} — {{ $allocation->ip }}:{{ $allocation->port }} (ID {{ $allocation->pterodactyl_id }})</option>@endforeach</select><button type="submit">Tetapkan Allocation</button></form></section>@endif</section></main></body></html>
+@if($order->status==='queued')
+<section class="card">
+<h2>Provisioning: Allocation &amp; Egg Variables</h2>
+<p class="muted">Pilih Allocation secara manual dari Node yang diizinkan produk. Semua variable berasal dari Egg hasil sinkronisasi. Isi variable wajib sebelum provisioning dijalankan.</p>
+<form method="post" action="{{ route('admin.orders.allocation',$order) }}">
+@csrf
+<label for="allocation_id">Node / Allocation</label>
+<select id="allocation_id" name="allocation_id" required style="display:block;width:100%;margin:10px 0;padding:12px;background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px">
+<option value="">Pilih Allocation</option>
+@foreach($availableAllocations as $allocation)
+<option value="{{ $allocation->pterodactyl_id }}" @selected((int) $order->allocation_id === (int) $allocation->pterodactyl_id)>{{ $allocation->node_name }} — {{ $allocation->ip }}:{{ $allocation->port }} (ID {{ $allocation->pterodactyl_id }})</option>
+@endforeach
+</select>
+@if(count($eggVariables))
+<h3>Environment Variables Egg</h3>
+@foreach($eggVariables as $variable)
+@php
+$key = $variable['env_variable'];
+$variableRules = (string) ($variable['rules'] ?? '');
+$isRequired = in_array('required', explode('|', $variableRules), true);
+$isSecret = preg_match('/pass(word)?|secret|token|key/i', $key) === 1;
+$currentValue = old('environment.'.$key, $currentEnvironment[$key] ?? ($variable['default_value'] ?? ''));
+$hasStoredValue = filled($currentEnvironment[$key] ?? ($variable['default_value'] ?? null));
+@endphp
+<div style="margin:14px 0">
+<label for="env_{{ $key }}">{{ $variable['name'] ?? $key }} ({{ $key }}) @if($isRequired)<strong>· Wajib</strong>@else<strong>· Opsional</strong>@endif</label>
+@if(!empty($variable['description']))<p class="muted">{{ $variable['description'] }}</p>@endif
+<input id="env_{{ $key }}" name="environment[{{ $key }}]" type="{{ $isSecret ? 'password' : 'text' }}" autocomplete="new-password" @if($isRequired && !$hasStoredValue) required @endif @if(!$isSecret)value="{{ $currentValue }}"@endif placeholder="{{ $isSecret ? ($hasStoredValue ? 'Sudah tersimpan; kosongkan untuk tetap memakai nilai ini' : 'Masukkan nilai rahasia') : 'Masukkan nilai variable' }}" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px;background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px">
+</div>
+@endforeach
+@else
+<p class="muted">Egg ini tidak memiliki variable yang tersinkron. Jika Egg seharusnya memiliki variable, jalankan Sinkronkan Egg terlebih dahulu.</p>
+@endif
+<button type="submit">Simpan Allocation &amp; Variables</button>
+</form>
+</section>
+@endif</section></main></body></html>

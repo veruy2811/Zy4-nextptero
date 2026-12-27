@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HostingOrder;
+use App\Models\PterodactylEgg;
 use App\Models\PterodactylAllocation;
 use Illuminate\Support\Facades\DB;
 use App\Models\AdminAuditLog;
@@ -11,6 +12,8 @@ use App\Services\PterodactylApi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Crypt;
 
 class HostingOrderController extends Controller
 {
@@ -63,12 +66,14 @@ class HostingOrderController extends Controller
     {
         $data = $request->validate([
             'allocation_id' => ['required', 'integer', 'exists:pterodactyl_allocations,pterodactyl_id'],
+            'environment' => ['nullable', 'array'],
         ]);
 
         $allocation = DB::transaction(function () use ($order, $data): PterodactylAllocation {
             $lockedOrder = HostingOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             abort_unless($lockedOrder->status === 'queued', 422, 'Hanya pesanan antrean yang dapat diberi Allocation manual.');
             $snapshot = $lockedOrder->product_snapshot ?? [];
+            $resolvedEnvironment = $this->resolveEggEnvironment($lockedOrder, $data['environment'] ?? []);
             $allowedNodeIds = array_values(array_unique(array_map(
                 'intval',
                 $snapshot['allowed_node_ids'] ?? $lockedOrder->product?->allowed_node_ids ?? []
@@ -94,7 +99,17 @@ class HostingOrderController extends Controller
 
             abort_unless($selected, 422, 'Allocation sudah dipakai atau Node sedang tidak tersedia.');
 
-            $lockedOrder->forceFill(['allocation_id' => $selected->pterodactyl_id])->save();
+            unset($snapshot['environment']);
+            $lockedOrder->forceFill([
+                'allocation_id' => $selected->pterodactyl_id,
+                'product_snapshot' => array_merge($snapshot, [
+                    'environment_encrypted' => array_map(
+                        fn (string $value): string => Crypt::encryptString($value),
+                        $resolvedEnvironment
+                    ),
+                ]),
+                'provisioning_error' => null,
+            ])->save();
 
             return $selected;
         }, 3);
@@ -149,6 +164,62 @@ class HostingOrderController extends Controller
         return view('admin.orders.show', [
             'order' => $order->load(['user', 'product', 'allocation']),
             'availableAllocations' => $availableAllocations,
+            'eggVariables' => $this->eggVariableDefinitions($order),
+            'currentEnvironment' => $this->currentEnvironment($order),
         ]);
     }
+    private function currentEnvironment(HostingOrder $order): array
+    {
+        $snapshot = $order->product_snapshot ?? [];
+        $environment = $snapshot['environment'] ?? ($order->product?->environment ?? []);
+
+        foreach ($snapshot['environment_encrypted'] ?? [] as $key => $encryptedValue) {
+            try {
+                $environment[$key] = Crypt::decryptString($encryptedValue);
+            } catch (\Throwable) {
+                // A corrupt or legacy secret must be re-entered by the administrator.
+            }
+        }
+
+        return $environment;
+    }
+
+
+    private function eggVariableDefinitions(HostingOrder $order): array
+    {
+        $snapshot = $order->product_snapshot ?? [];
+        $eggUuid = $snapshot['egg_uuid'] ?? $order->product?->egg_uuid;
+        $egg = $eggUuid ? PterodactylEgg::query()->where('uuid', $eggUuid)->first() : null;
+
+        return collect(data_get($egg?->config, 'variables', []))
+            ->map(fn (array $variable): array => $variable['attributes'] ?? [])
+            ->filter(fn (array $attributes): bool => filled($attributes['env_variable'] ?? null)
+                && preg_match('/^[A-Z0-9_]+$/', (string) $attributes['env_variable']) === 1)
+            ->values()
+            ->all();
+    }
+
+    private function resolveEggEnvironment(HostingOrder $order, array $submitted): array
+    {
+        $snapshot = $order->product_snapshot ?? [];
+        $existing = $this->currentEnvironment($order);
+        $resolved = [];
+        $rules = ['environment' => ['nullable', 'array']];
+
+        foreach ($this->eggVariableDefinitions($order) as $attributes) {
+            $key = (string) $attributes['env_variable'];
+            $default = $attributes['default_value'] ?? '';
+            $value = filled($submitted[$key] ?? null) ? $submitted[$key] : ($existing[$key] ?? $default);
+            $resolved[$key] = is_scalar($value) ? (string) $value : '';
+            $variableRules = is_string($attributes['rules'] ?? null)
+                ? array_values(array_filter(explode('|', $attributes['rules'])))
+                : ['nullable', 'string'];
+            $rules['environment.'.$key] = $variableRules;
+        }
+
+        Validator::make(['environment' => $resolved], $rules)->validate();
+
+        return $resolved;
+    }
+
 }
