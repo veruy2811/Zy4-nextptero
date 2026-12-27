@@ -16,9 +16,8 @@ class DedicatedAdminAreaTest extends TestCase
             'name' => 'Store Admin',
             'email' => 'admin@example.test',
             'password' => 'secure-password-123',
-            'email_verified_at' => now(),
         ]);
-        $admin->forceFill(['is_admin' => true])->save();
+        $admin->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
 
         $this->actingAs($admin)
             ->get('http://account.zy4.test/admin')
@@ -35,8 +34,8 @@ class DedicatedAdminAreaTest extends TestCase
             'name' => 'Regular Customer',
             'email' => 'customer@example.test',
             'password' => 'secure-password-123',
-            'email_verified_at' => now(),
         ]);
+        $customer->forceFill(['email_verified_at' => now()])->save();
 
         $this->actingAs($customer)
             ->get('http://account.zy4.test/admin')
