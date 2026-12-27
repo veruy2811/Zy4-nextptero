@@ -10,6 +10,7 @@ use App\Models\PterodactylNode;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -121,14 +122,14 @@ class HostingProvisioningService
                 $locked->forceFill(['provisioning_error' => 'Egg tidak ditemukan. Sinkronkan ulang Egg sebelum provisioning.'])->save();
                 return null;
             }
-            $effectiveEnvironment = [];
+            $effectiveEnvironment = $this->environmentForSnapshot($snapshot);
             foreach (data_get($egg->config, 'variables', []) as $variable) {
                 $attributes = $variable['attributes'] ?? [];
                 $key = $attributes['env_variable'] ?? null;
                 if (! is_string($key) || $key === '') {
                     continue;
                 }
-                $effectiveEnvironment[$key] = ($snapshot['environment'][$key] ?? null) ?: ($attributes['default_value'] ?? '');
+                $effectiveEnvironment[$key] = ($effectiveEnvironment[$key] ?? null) ?: ($attributes['default_value'] ?? '');
                 $variableRules = (string) ($attributes['rules'] ?? '');
                 if (in_array('required', explode('|', $variableRules), true)
                     && trim((string) $effectiveEnvironment[$key]) === '') {
@@ -220,7 +221,7 @@ class HostingProvisioningService
                 }
             }
 
-            $variables = array_replace($variables, $snapshot['environment'] ?? []);
+            $variables = array_replace($variables, $this->environmentForSnapshot($snapshot));
             // external_id is the idempotency key: recover a server created by a
             // previous request whose HTTP response was lost before retrying creation.
             $server = $this->api->findServerByExternalId($order->uuid);
@@ -466,6 +467,18 @@ class HostingProvisioningService
         // so unlimited products cannot silently bypass capacity-aware placement.
         return $configuredLimit > 0 ? $configuredLimit : max(0, $nodeCapacity);
     }
+
+    private function environmentForSnapshot(array $snapshot): array
+    {
+        $environment = $snapshot['environment'] ?? [];
+
+        foreach ($snapshot['environment_encrypted'] ?? [] as $key => $encryptedValue) {
+            $environment[$key] = Crypt::decryptString($encryptedValue);
+        }
+
+        return $environment;
+    }
+
 
     private function snapshotFor(Product $product): array
     {
