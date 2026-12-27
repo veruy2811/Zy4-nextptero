@@ -65,19 +65,27 @@ uninstall_zy4() {
   say "Memeriksa kepemilikan instalasi ZY4..."
   [[ -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/composer.json" ]] || die "Instalasi ZY4 lengkap tidak ditemukan; tidak ada yang dihapus."
   grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$APP_DIR/composer.json" || die "Identitas aplikasi tidak cocok; menolak uninstall."
-  local app_env db_name db_user ptero_db landing account host grants line item conf
+  local app_env db_name db_user ptero_db ptero_user landing account host grants line item conf
   app_env="$(read_app_env APP_ENV)"; db_name="$(read_app_env DB_DATABASE)"; db_user="$(read_app_env DB_USERNAME)"
   landing="$(read_app_env LANDING_DOMAIN)"; account="$(read_app_env ACCOUNT_DOMAIN)"
   ptero_db="$(awk -F= '$1=="DB_DATABASE"{sub(/^[^=]*=/,"");gsub(/^["'\\'' ]|["'\\'' ]$/,"");print;exit}' "$PTERO_DIR/.env")"
+  ptero_user="$(awk -F= '$1=="DB_USERNAME"{sub(/^[^=]*=/,"");gsub(/^["'\\'' ]|["'\\'' ]$/,"");print;exit}' "$PTERO_DIR/.env")"
   [[ "$app_env" == staging || "$app_env" == production ]] || die "APP_ENV tidak dikenal."
   [[ "$db_name" =~ ^[A-Za-z0-9_]+$ && "$db_user" =~ ^[A-Za-z0-9_]+$ ]] || die "DB_DATABASE/DB_USERNAME tidak valid."
-  [[ -n "$ptero_db" && "$db_name" != "$ptero_db" ]] || die "Database sama dengan atau tidak dapat dibedakan dari database Pterodactyl."
+  [[ -n "$ptero_db" && "$db_name" != "$ptero_db" && -n "$ptero_user" && "$db_user" != "$ptero_user" ]] || die "Database/user sama dengan atau tidak dapat dibedakan dari database/user Pterodactyl."
   valid_domain "$landing" && valid_domain "$account" && [[ "$landing" != "$account" ]] || die "Domain ZY4 tidak valid."
   printf '\nAkan dihapus: aplikasi %s, database %s, user %s, vhost ZY4, cron ZY4, dan backup ZY4.\n' "$APP_DIR" "$db_name" "$db_user"
   warn "Pterodactyl, database/user Pterodactyl, vhost panel, SSL db/node/panel, dan konfigurasi global PHP akan dipertahankan."
   read -r -p "Ketik UNINSTALL-ZY4 untuk konfirmasi: " confirm
   [[ "$confirm" == UNINSTALL-ZY4 ]] || die "Dibatalkan; tidak ada resource yang dihapus."
 
+  for item in landing account; do
+    conf="$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
+    [[ ! -f "$conf" ]] || grep -Fq "root $APP_DIR/public;" "$conf" || die "Vhost $conf tidak terbukti milik ZY4."
+  done
+  if [[ -f "$CRON_FILE" ]]; then
+    grep -Fq "cd $APP_DIR &&" "$CRON_FILE" || die "Cron tidak terbukti milik ZY4."
+  fi
   for host in localhost 127.0.0.1; do
     if mysql -Nse "SELECT COUNT(*) FROM mysql.user WHERE User='$db_user' AND Host='$host'" | grep -qx 1; then
       grants="$(mysql -Nse "SHOW GRANTS FOR '$db_user'@'$host'")" || die "Tidak dapat memverifikasi grants user DB."
@@ -95,10 +103,7 @@ uninstall_zy4() {
       rm -f "$NGINX_ENABLED/zy4-nextptero-$item.conf" "$conf"
     fi
   done
-  if [[ -f "$CRON_FILE" ]]; then
-    grep -Fq "cd $APP_DIR &&" "$CRON_FILE" || die "Cron tidak terbukti milik ZY4."
-    rm -f "$CRON_FILE"
-  fi
+  [[ ! -f "$CRON_FILE" ]] || rm -f "$CRON_FILE"
   nginx -t || die "Konfigurasi Nginx tidak valid setelah pembersihan."
   systemctl reload nginx
   if [[ -f /var/lib/zy4-nextptero/ssl-ownership ]] && command -v certbot >/dev/null 2>&1; then
@@ -580,13 +585,13 @@ if ! command -v certbot >/dev/null 2>&1; then
 fi
 read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 [[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
-certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" || die "Penerbitan SSL landing page gagal. Pastikan DNS, port 80/443, dan firewall benar."
-certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
 mkdir -p /var/lib/zy4-nextptero
 : > /var/lib/zy4-nextptero/ssl-ownership
 [[ -f "/etc/letsencrypt/renewal/$LANDING_DOMAIN.conf" ]] || printf '%s\n' "$LANDING_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership
 [[ -f "/etc/letsencrypt/renewal/$ACCOUNT_DOMAIN.conf" ]] || printf '%s\n' "$ACCOUNT_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership
 chmod 600 /var/lib/zy4-nextptero/ssl-ownership
+certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" || die "Penerbitan SSL landing page gagal. Pastikan DNS, port 80/443, dan firewall benar."
+certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot renew --cert-name "$LANDING_DOMAIN" --dry-run || die "Uji pembaruan SSL landing page gagal untuk $LANDING_DOMAIN."
 certbot renew --cert-name "$ACCOUNT_DOMAIN" --dry-run || die "Uji pembaruan SSL account dashboard gagal untuk $ACCOUNT_DOMAIN."
 
