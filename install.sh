@@ -59,7 +59,7 @@ valid_domain(){
 
 read_app_env() {
   local key="$1"
-  awk -F= -v key="$key" '$1==key{sub(/^[^=]*=/,"");gsub(/^["'\\'' ]|["'\\'' ]$/,"");print;exit}' "$APP_DIR/.env"
+  awk -F= -v key="$key" '$1==key{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$APP_DIR/.env"
 }
 uninstall_zy4() {
   say "Memeriksa kepemilikan instalasi ZY4..."
@@ -70,14 +70,14 @@ uninstall_zy4() {
   local app_env db_name db_user ptero_db ptero_user landing account host grants line item conf
   app_env="$(read_app_env APP_ENV)"; db_name="$(read_app_env DB_DATABASE)"; db_user="$(read_app_env DB_USERNAME)"
   landing="$(read_app_env LANDING_DOMAIN)"; account="$(read_app_env ACCOUNT_DOMAIN)"
-  ptero_db="$(awk -F= '$1=="DB_DATABASE"{sub(/^[^=]*=/,"");gsub(/^["'\\'' ]|["'\\'' ]$/,"");print;exit}' "$PTERO_DIR/.env")"
-  ptero_user="$(awk -F= '$1=="DB_USERNAME"{sub(/^[^=]*=/,"");gsub(/^["'\\'' ]|["'\\'' ]$/,"");print;exit}' "$PTERO_DIR/.env")"
+  ptero_db="$(awk -F= '$1=="DB_DATABASE"{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$PTERO_DIR/.env")"
+  ptero_user="$(awk -F= '$1=="DB_USERNAME"{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$PTERO_DIR/.env")"
   [[ "$app_env" == staging || "$app_env" == production ]] || die "APP_ENV tidak dikenal."
   [[ "$db_name" =~ ^[A-Za-z0-9_]+$ && "$db_user" =~ ^[A-Za-z0-9_]+$ ]] || die "DB_DATABASE/DB_USERNAME tidak valid."
   [[ -n "$ptero_db" && "$db_name" != "$ptero_db" && -n "$ptero_user" && "$db_user" != "$ptero_user" ]] || die "Database/user sama dengan atau tidak dapat dibedakan dari database/user Pterodactyl."
   valid_domain "$landing" && valid_domain "$account" && [[ "$landing" != "$account" ]] || die "Domain ZY4 tidak valid."
   printf '\nAkan dihapus: aplikasi %s, database %s, user %s, vhost ZY4, cron ZY4, dan backup ZY4.\n' "$APP_DIR" "$db_name" "$db_user"
-  warn "Pterodactyl, database/user Pterodactyl, vhost panel, SSL db/node/panel, dan konfigurasi global PHP akan dipertahankan."
+  warn "Pterodactyl, database/user Pterodactyl, vhost panel, SSL db/node/panel, dan konfigurasi global PHP akan dikembalikan dari backup awal bila tersedia."
   read -r -p "Ketik UNINSTALL-ZY4 untuk konfirmasi: " confirm
   [[ "$confirm" == UNINSTALL-ZY4 ]] || die "Dibatalkan; tidak ada resource yang dihapus."
 
