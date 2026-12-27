@@ -1,9 +1,10 @@
 <?php
 
-namespace App\Models;
+namespace App\\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
+use Illuminate\\Support\\Str;
 
 class TopUpRequest extends Model
 {
@@ -13,6 +14,20 @@ class TopUpRequest extends Model
         'user_id', 'amount', 'status', 'proof_path', 'admin_note',
         'reviewed_by', 'reviewed_at', 'transaction_reference',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $topup): void {
+            if (blank($topup->public_id)) {
+                $topup->public_id = Str::lower(Str::random(32));
+            }
+        });
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
+    }
 
     protected function casts(): array
     {
