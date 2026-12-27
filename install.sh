@@ -63,7 +63,9 @@ read_app_env() {
 }
 uninstall_zy4() {
   say "Memeriksa kepemilikan instalasi ZY4..."
-  [[ -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/composer.json" ]] || die "Instalasi ZY4 lengkap tidak ditemukan; tidak ada yang dihapus."
+  [[ ! -L "$APP_DIR" && -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/composer.json" ]] || die "Instalasi ZY4 lengkap tidak ditemukan atau berupa symlink; tidak ada yang dihapus."
+  [[ ! -L "$BACKUP_DIR" ]] || die "Direktori backup ZY4 berupa symlink; menolak menghapus target yang tidak dikenal."
+  need mysql
   grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$APP_DIR/composer.json" || die "Identitas aplikasi tidak cocok; menolak uninstall."
   local app_env db_name db_user ptero_db ptero_user landing account host grants line item conf
   app_env="$(read_app_env APP_ENV)"; db_name="$(read_app_env DB_DATABASE)"; db_user="$(read_app_env DB_USERNAME)"
@@ -82,6 +84,9 @@ uninstall_zy4() {
   for item in landing account; do
     conf="$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
     [[ ! -f "$conf" ]] || grep -Fq "root $APP_DIR/public;" "$conf" || die "Vhost $conf tidak terbukti milik ZY4."
+    if [[ -L "$NGINX_ENABLED/zy4-nextptero-$item.conf" ]]; then
+      [[ "$(readlink -f "$NGINX_ENABLED/zy4-nextptero-$item.conf")" == "$conf" ]] || die "Symlink vhost $item bukan target ZY4."
+    fi
   done
   if [[ -f "$CRON_FILE" ]]; then
     grep -Fq "cd $APP_DIR &&" "$CRON_FILE" || die "Cron tidak terbukti milik ZY4."
