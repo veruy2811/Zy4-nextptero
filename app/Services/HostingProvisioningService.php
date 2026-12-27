@@ -130,7 +130,7 @@ class HostingProvisioningService
                 }
                 $effectiveEnvironment[$key] = ($snapshot['environment'][$key] ?? null) ?: ($attributes['default_value'] ?? '');
                 $variableRules = (string) ($attributes['rules'] ?? '');
-                if (preg_match('/(^|\\|)required(\\||$)/', $variableRules) === 1
+                if (in_array('required', explode('|', $variableRules), true)
                     && trim((string) $effectiveEnvironment[$key]) === '') {
                     $locked->forceFill([
                         'provisioning_error' => 'Variable Egg wajib belum diisi: '.$key.'. Lengkapi variable pada detail order lalu simpan kembali Allocation.',
