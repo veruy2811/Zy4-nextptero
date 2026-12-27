@@ -28,7 +28,7 @@
 @php
 $key = $variable['env_variable'];
 $variableRules = (string) ($variable['rules'] ?? '');
-$isRequired = preg_match('/(^|\\|)required(\\||$)/', $variableRules) === 1;
+$isRequired = in_array('required', explode('|', $variableRules), true);
 $isSecret = preg_match('/pass(word)?|secret|token|key/i', $key) === 1;
 $currentValue = old('environment.'.$key, $currentEnvironment[$key] ?? ($variable['default_value'] ?? ''));
 $hasStoredValue = filled($currentEnvironment[$key] ?? ($variable['default_value'] ?? null));
