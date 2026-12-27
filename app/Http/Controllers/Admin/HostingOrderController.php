@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Crypt;
 
 class HostingOrderController extends Controller
 {
@@ -101,7 +102,7 @@ class HostingOrderController extends Controller
             $snapshot['environment'] = $resolvedEnvironment;
             $lockedOrder->forceFill([
                 'allocation_id' => $selected->pterodactyl_id,
-                'product_snapshot' => $snapshot,
+                'product_snapshot' => array_merge($snapshot, [\n                    'environment_encrypted' => array_map(\n                        fn (string $value): string => Crypt::encryptString($value),\n                        $resolvedEnvironment\n                    ),\n                ]),
                 'provisioning_error' => null,
             ])->save();
 
@@ -159,9 +160,26 @@ class HostingOrderController extends Controller
             'order' => $order->load(['user', 'product', 'allocation']),
             'availableAllocations' => $availableAllocations,
             'eggVariables' => $this->eggVariableDefinitions($order),
-            'currentEnvironment' => $snapshot['environment'] ?? ($order->product?->environment ?? []),
+            'currentEnvironment' => $this->currentEnvironment($order),
         ]);
     }
+    private function currentEnvironment(HostingOrder $order): array
+    {
+        $snapshot = $order->product_snapshot ?? [];
+        $environment = $snapshot['environment'] ?? ($order->product?->environment ?? []);
+
+        foreach ($snapshot['environment_encrypted'] ?? [] as $key => $encryptedValue) {
+            try {
+                $environment[$key] = Crypt::decryptString($encryptedValue);
+            } catch (\Throwable) {
+                // A corrupt or legacy secret must be re-entered by the administrator.
+            }
+        }
+
+        return $environment;
+    }
+
+
     private function eggVariableDefinitions(HostingOrder $order): array
     {
         $snapshot = $order->product_snapshot ?? [];
@@ -179,7 +197,7 @@ class HostingOrderController extends Controller
     private function resolveEggEnvironment(HostingOrder $order, array $submitted): array
     {
         $snapshot = $order->product_snapshot ?? [];
-        $existing = $snapshot['environment'] ?? ($order->product?->environment ?? []);
+        $existing = $this->currentEnvironment($order);
         $resolved = [];
         $rules = ['environment' => ['nullable', 'array']];
 
