@@ -695,7 +695,9 @@ class HostingProvisioningTest extends TestCase
         Http::assertNothingSent();
 
         $snapshot = $order->fresh()->product_snapshot;
-        $snapshot['environment']['RCON_PASS'] = 'unique-rcon-password-123';
+        $snapshot['environment_encrypted']['RCON_PASS'] = Crypt::encryptString('unique-rcon-password-123');
+        unset($snapshot['environment']['RCON_PASS']);
+        $this->assertNotSame('unique-rcon-password-123', $snapshot['environment_encrypted']['RCON_PASS']);
         $order->fresh()->forceFill(['product_snapshot' => $snapshot, 'provisioning_error' => null])->save();
         $this->fakeSuccessfulPterodactylApi();
 
