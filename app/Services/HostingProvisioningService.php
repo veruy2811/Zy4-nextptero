@@ -114,6 +114,31 @@ class HostingProvisioningService
                 $locked->forceFill(['product_snapshot' => $snapshot])->save();
             }
 
+            // Never send a create request until every required Egg variable has a value.
+            $eggUuid = $snapshot['egg_uuid'] ?? null;
+            $egg = $eggUuid ? PterodactylEgg::query()->where('uuid', $eggUuid)->first() : null;
+            if (! $egg) {
+                $locked->forceFill(['provisioning_error' => 'Egg tidak ditemukan. Sinkronkan ulang Egg sebelum provisioning.'])->save();
+                return null;
+            }
+            $effectiveEnvironment = [];
+            foreach (data_get($egg->config, 'variables', []) as $variable) {
+                $attributes = $variable['attributes'] ?? [];
+                $key = $attributes['env_variable'] ?? null;
+                if (! is_string($key) || $key === '') {
+                    continue;
+                }
+                $effectiveEnvironment[$key] = ($snapshot['environment'][$key] ?? null) ?: ($attributes['default_value'] ?? '');
+                $variableRules = (string) ($attributes['rules'] ?? '');
+                if (preg_match('/(^|\\|)required(\\||$)/', $variableRules) === 1
+                    && trim((string) $effectiveEnvironment[$key]) === '') {
+                    $locked->forceFill([
+                        'provisioning_error' => 'Variable Egg wajib belum diisi: '.$key.'. Lengkapi variable pada detail order lalu simpan kembali Allocation.',
+                    ])->save();
+                    return null;
+                }
+            }
+
             if ($locked->allocation_id) {
                 $allowedNodeIds = array_values(array_unique(array_map('intval', $snapshot['allowed_node_ids'] ?? [])));
                 $reservedIds = HostingOrder::query()
