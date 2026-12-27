@@ -20,6 +20,9 @@ use App\Http\Controllers\TopUpController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Models\Product;
+use App\Models\HostingOrder;
+use App\Models\TopUpRequest;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
