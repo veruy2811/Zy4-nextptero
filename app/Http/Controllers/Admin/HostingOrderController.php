@@ -94,7 +94,7 @@ class HostingOrderController extends Controller
 
             abort_unless($selected, 422, 'Allocation sudah dipakai atau Node sedang tidak tersedia.');
 
-            $lockedOrder->forceFill(['allocation_id' => $selected->pterodactyl_id])->save();
+            $snapshot['environment'] = $resolvedEnvironment;\n            $lockedOrder->forceFill([\n                'allocation_id' => $selected->pterodactyl_id,\n                'product_snapshot' => $snapshot,\n                'provisioning_error' => null,\n            ])->save();
 
             return $selected;
         }, 3);
