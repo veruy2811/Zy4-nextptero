@@ -1,5 +1,7 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Order {{ $order->uuid }} — ZY4 Admin</title><style>:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080d17;color:#edf4ff}body{margin:0}.top{padding:20px 5%;background:#0b1420;border-bottom:1px solid #203447}.wrap{max-width:800px;margin:36px auto;padding:0 20px}.card{background:#0d1725;border:1px solid #203447;border-radius:14px;padding:22px}.muted{color:#9aadc2}a{color:#67e8f9;text-decoration:none}</style></head><body>
 @include('admin.partials.sidebar')
+
+@include('admin.partials.sidebar')
 <header class="top"><a href="{{ route('admin.orders.index') }}">ZY4 ADMIN / PESANAN</a></header><main class="wrap"><h1>{{ $order->server_name }}</h1><section class="card">
 @if(session('status'))<p>{{ session('status') }}</p>@endif
 @if($errors->any())<p class="muted">{{ $errors->first() }}</p>@endif
