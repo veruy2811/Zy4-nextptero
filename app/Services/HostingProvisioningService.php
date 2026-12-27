@@ -473,7 +473,11 @@ class HostingProvisioningService
         $environment = $snapshot['environment'] ?? [];
 
         foreach ($snapshot['environment_encrypted'] ?? [] as $key => $encryptedValue) {
-            $environment[$key] = Crypt::decryptString($encryptedValue);
+            try {
+                $environment[$key] = Crypt::decryptString($encryptedValue);
+            } catch (\\Throwable) {
+                // Treat an unreadable secret as missing; required-variable checks will block provisioning.
+            }
         }
 
         return $environment;
