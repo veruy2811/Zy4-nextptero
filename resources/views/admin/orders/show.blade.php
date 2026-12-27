@@ -31,11 +31,12 @@ $variableRules = (string) ($variable['rules'] ?? '');
 $isRequired = preg_match('/(^|\\|)required(\\||$)/', $variableRules) === 1;
 $isSecret = preg_match('/pass(word)?|secret|token|key/i', $key) === 1;
 $currentValue = old('environment.'.$key, $currentEnvironment[$key] ?? ($variable['default_value'] ?? ''));
+$hasStoredValue = filled($currentEnvironment[$key] ?? ($variable['default_value'] ?? null));
 @endphp
 <div style="margin:14px 0">
 <label for="env_{{ $key }}">{{ $variable['name'] ?? $key }} ({{ $key }}) @if($isRequired)<strong>· Wajib</strong>@else<strong>· Opsional</strong>@endif</label>
 @if(!empty($variable['description']))<p class="muted">{{ $variable['description'] }}</p>@endif
-<input id="env_{{ $key }}" name="environment[{{ $key }}]" type="{{ $isSecret ? 'password' : 'text' }}" autocomplete="new-password" @if($isRequired) required @endif @if(!$isSecret)value="{{ $currentValue }}"@endif placeholder="{{ $isSecret ? 'Kosongkan untuk memakai nilai tersimpan/default' : 'Masukkan nilai variable' }}" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px;background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px">
+<input id="env_{{ $key }}" name="environment[{{ $key }}]" type="{{ $isSecret ? 'password' : 'text' }}" autocomplete="new-password" @if($isRequired && !$hasStoredValue) required @endif @if(!$isSecret)value="{{ $currentValue }}"@endif placeholder="{{ $isSecret ? ($hasStoredValue ? 'Sudah tersimpan; kosongkan untuk tetap memakai nilai ini' : 'Masukkan nilai rahasia') : 'Masukkan nilai variable' }}" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px;background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px">
 </div>
 @endforeach
 @else
