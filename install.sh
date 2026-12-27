@@ -335,7 +335,7 @@ else
   say "MODE STAGING: mengambil source branch $SOURCE_BRANCH; release gate produksi tetap tertutup."
   read -r -p "Ketik DEPLOY-STAGING untuk menyetujui deployment staging: " staging_confirmation
   [[ "$staging_confirmation" == "DEPLOY-STAGING" ]] || die "Konfirmasi staging tidak cocok. Tidak ada perubahan dilakukan."
-  branch_ref="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/git/ref/heads/${SOURCE_BRANCH//\//\/}")" || die "Gagal membaca ref source staging dari GitHub."
+  branch_ref="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/git/ref/heads/${SOURCE_BRANCH//\//%2F}")" || die "Gagal membaca ref source staging dari GitHub."
   SOURCE_COMMIT="$(printf '%s' "$branch_ref" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["object"]["sha"] ?? "";')"
   [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || die "Commit source staging dari GitHub tidak valid."
   SOURCE_ARCHIVE_URL="https://codeload.github.com/$REPO/tar.gz/$SOURCE_COMMIT"
