@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan umum — ZY4</title>
 <style>:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080d17;color:#edf4ff}body{margin:0}.top{padding:20px 5%;background:#0b1420;border-bottom:1px solid #203447}.wrap{max-width:850px;margin:36px auto;padding:0 20px}.card{background:#0d1725;border:1px solid #203447;border-radius:16px;padding:24px}.field{display:flex;flex-direction:column;gap:8px;margin:16px 0}input{background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px;padding:12px;font:inherit}.btn{background:#0e7490;color:white;border:0;border-radius:8px;padding:12px 18px}.muted{color:#9aadc2}a{color:#67e8f9}</style></head>
-<body><header class="top"><a href="{{ route('panel.dashboard') }}">ZY4 ADMIN</a> · PENGATURAN UMUM</header><main class="wrap"><h1>Pengaturan umum</h1><p class="muted">Atur identitas storefront, informasi bantuan, dan pendaftaran pelanggan.</p>
+<body>
+@include('admin.partials.sidebar')
+<header class="top"><a href="{{ route('panel.dashboard') }}">ZY4 ADMIN</a> · PENGATURAN UMUM</header><main class="wrap"><h1>Pengaturan umum</h1><p class="muted">Atur identitas storefront, informasi bantuan, dan pendaftaran pelanggan.</p>
 @if(session('status'))<p>{{ session('status') }}</p>@endif
 @if($errors->any())<p class="muted">{{ $errors->first() }}</p>@endif
 <form class="card" method="post" action="{{ route('admin.settings.general.update') }}">@csrf @method('PUT')
