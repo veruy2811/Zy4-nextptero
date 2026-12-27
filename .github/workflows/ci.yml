@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ui/modern-redesign', 'fix/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'ui/modern-redesign']
 
 permissions:
   contents: read
@@ -118,6 +118,11 @@ jobs:
 
       - name: Run PHP 8.3 test suite
         run: php artisan test
+
+      - name: Compile and clear Blade views on PHP 8.3
+        run: |
+          php artisan view:cache
+          php artisan view:clear
 
   mysql-compat:
     needs: validate
