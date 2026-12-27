@@ -3,6 +3,8 @@
 :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080d17;color:#edf4ff}body{margin:0}.top{padding:20px 5%;background:#0b1420;border-bottom:1px solid #203447}.brand{color:#67e8f9;font-weight:900}.wrap{max-width:850px;margin:35px auto;padding:0 20px}.card{background:#0d1725;border:1px solid #203447;border-radius:16px;padding:24px;margin:16px 0}.muted{color:#9aadc2}img{max-width:100%;max-height:560px;display:block;margin:15px auto;border-radius:10px;background:white;padding:6px}.btn{background:#0e7490;color:white;border:0;border-radius:8px;padding:12px 16px;cursor:pointer}.danger{background:#9f1239}textarea{width:100%;min-height:90px;background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px;padding:10px}.error{color:#fda4af}a{color:#67e8f9}
 </style></head><body>
 @include('admin.partials.sidebar')
+
+@include('admin.partials.sidebar')
 <header class="top"><span class="brand">ZY4 / ADMIN</span> · <a href="{{ route('admin.topups.index') }}">Kembali ke daftar</a></header><main class="wrap"><h1>Periksa top up {{ $topup->public_id }}</h1>
 @if(session('status'))
 <p>{{ session('status') }}</p>
