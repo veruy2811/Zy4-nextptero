@@ -20,6 +20,9 @@ use App\Http\Controllers\TopUpController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Models\Product;
+use App\Models\HostingOrder;
+use App\Models\TopUpRequest;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 Route::domain((string) config('zy4.landing_domain'))->group(function (): void {
@@ -98,6 +101,15 @@ Route::domain((string) config('zy4.account_domain'))->group(function (): void {
             Route::get('/wallet/qris', [TopUpController::class, 'qris'])->name('topups.qris');
 
             Route::prefix('/admin')->name('admin.')->middleware('admin')->group(function (): void {
+                Route::get('/', fn () => view('admin.dashboard', [
+                    'customerCount' => User::count(),
+                    'productCount' => Product::count(),
+                    'queuedOrders' => HostingOrder::where('status', 'queued')->count(),
+                    'activeOrders' => HostingOrder::where('status', 'active')->count(),
+                    'pendingTopups' => TopUpRequest::where('status', 'pending')->count(),
+                    'recentOrders' => HostingOrder::with(['user', 'product'])->latest()->limit(6)->get(),
+                    'recentTopups' => TopUpRequest::with('user')->where('status', 'pending')->latest()->limit(5)->get(),
+                ]))->name('dashboard');
                 Route::get('/pterodactyl', [AdminPterodactylController::class, 'settings'])->name('pterodactyl.settings');
                 Route::put('/pterodactyl', [AdminPterodactylController::class, 'update'])->name('pterodactyl.update');
                 Route::post('/pterodactyl/test', [AdminPterodactylController::class, 'test'])->middleware('throttle:5,1')->name('pterodactyl.test');
