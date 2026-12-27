@@ -9,7 +9,10 @@ IFS=$'\n\t'
 
 readonly REPO="veruy2811/Zy4-nextptero"
 DEPLOYMENT_MODE="production"
-if [[ "${1:-}" == "--staging" && "$#" -eq 1 ]]; then DEPLOYMENT_MODE="staging"; elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
+ACTION="menu"
+if [[ "${1:-}" == "--staging" && "$#" -eq 1 ]]; then DEPLOYMENT_MODE="staging"; ACTION="install"
+elif [[ "${1:-}" == "--uninstall" && "$#" -eq 1 ]]; then ACTION="uninstall"
+elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
 if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
   DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
 else
@@ -53,6 +56,79 @@ valid_domain(){
   local d="$1"
   [[ "$d" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$ ]]
 }
+
+read_app_env() {
+  local key="$1"
+  awk -F= -v key="$key" '$1==key{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$APP_DIR/.env"
+}
+uninstall_zy4() {
+  say "Memeriksa kepemilikan instalasi ZY4..."
+  [[ ! -L "$APP_DIR" && -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/composer.json" ]] || die "Instalasi ZY4 lengkap tidak ditemukan atau berupa symlink; tidak ada yang dihapus."
+  [[ ! -L "$BACKUP_DIR" ]] || die "Direktori backup ZY4 berupa symlink; menolak menghapus target yang tidak dikenal."
+  need mysql
+  grep -q '"name"[[:space:]]*:[[:space:]]*"zy4/nextptero"' "$APP_DIR/composer.json" || die "Identitas aplikasi tidak cocok; menolak uninstall."
+  local app_env db_name db_user ptero_db ptero_user landing account host grants line item conf
+  app_env="$(read_app_env APP_ENV)"; db_name="$(read_app_env DB_DATABASE)"; db_user="$(read_app_env DB_USERNAME)"
+  landing="$(read_app_env LANDING_DOMAIN)"; account="$(read_app_env ACCOUNT_DOMAIN)"
+  ptero_db="$(awk -F= '$1=="DB_DATABASE"{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$PTERO_DIR/.env")"
+  ptero_user="$(awk -F= '$1=="DB_USERNAME"{sub(/^[^=]*=/,"");gsub(/^"|"$/,"");print;exit}' "$PTERO_DIR/.env")"
+  [[ "$app_env" == staging || "$app_env" == production ]] || die "APP_ENV tidak dikenal."
+  [[ "$db_name" =~ ^[A-Za-z0-9_]+$ && "$db_user" =~ ^[A-Za-z0-9_]+$ ]] || die "DB_DATABASE/DB_USERNAME tidak valid."
+  [[ -n "$ptero_db" && "$db_name" != "$ptero_db" && -n "$ptero_user" && "$db_user" != "$ptero_user" ]] || die "Database/user sama dengan atau tidak dapat dibedakan dari database/user Pterodactyl."
+  valid_domain "$landing" && valid_domain "$account" && [[ "$landing" != "$account" ]] || die "Domain ZY4 tidak valid."
+  printf '\nAkan dihapus: aplikasi %s, database %s, user %s, vhost ZY4, cron ZY4, dan backup ZY4.\n' "$APP_DIR" "$db_name" "$db_user"
+  warn "Pterodactyl, database/user Pterodactyl, vhost panel, SSL db/node/panel, dan konfigurasi global PHP akan dikembalikan dari backup awal bila tersedia."
+  read -r -p "Ketik UNINSTALL-ZY4 untuk konfirmasi: " confirm
+  [[ "$confirm" == UNINSTALL-ZY4 ]] || die "Dibatalkan; tidak ada resource yang dihapus."
+
+  for item in landing account; do
+    conf="$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
+    [[ ! -f "$conf" ]] || grep -Fq "root $APP_DIR/public;" "$conf" || die "Vhost $conf tidak terbukti milik ZY4."
+    if [[ -L "$NGINX_ENABLED/zy4-nextptero-$item.conf" ]]; then
+      [[ "$(readlink -f "$NGINX_ENABLED/zy4-nextptero-$item.conf")" == "$conf" ]] || die "Symlink vhost $item bukan target ZY4."
+    fi
+  done
+  if [[ -f "$CRON_FILE" ]]; then
+    grep -Fq "cd $APP_DIR &&" "$CRON_FILE" || die "Cron tidak terbukti milik ZY4."
+  fi
+  for host in localhost 127.0.0.1; do
+    if mysql -Nse "SELECT COUNT(*) FROM mysql.user WHERE User='$db_user' AND Host='$host'" | grep -qx 1; then
+      grants="$(mysql -Nse "SHOW GRANTS FOR '$db_user'@'$host'")" || die "Tidak dapat memverifikasi grants user DB."
+      while IFS= read -r line; do
+        [[ "$line" == *"GRANT USAGE ON *.*"* ]] && continue
+        [[ "$line" == *"ON \`$db_name\`.*"* ]] || die "User DB memiliki akses di luar database ZY4; menolak menghapus user."
+      done <<< "$grants"
+    fi
+  done
+  mysql -e "DROP DATABASE IF EXISTS \`$db_name\`; DROP USER IF EXISTS '$db_user'@'localhost'; DROP USER IF EXISTS '$db_user'@'127.0.0.1'; FLUSH PRIVILEGES;"
+  for item in landing account; do
+    conf="$NGINX_AVAILABLE/zy4-nextptero-$item.conf"
+    if [[ -f "$conf" ]]; then
+      grep -Fq "root $APP_DIR/public;" "$conf" || die "Vhost $conf tidak terbukti milik ZY4."
+      rm -f "$NGINX_ENABLED/zy4-nextptero-$item.conf" "$conf"
+    fi
+  done
+  [[ ! -f "$CRON_FILE" ]] || rm -f "$CRON_FILE"
+  nginx -t || die "Konfigurasi Nginx tidak valid setelah pembersihan."
+  systemctl reload nginx
+  if [[ -f /var/lib/zy4-nextptero/ssl-ownership ]] && command -v certbot >/dev/null 2>&1; then
+    while IFS= read -r cert_name; do
+      case "$cert_name" in "$landing"|"$account") certbot delete --cert-name "$cert_name" --non-interactive || warn "Gagal menghapus sertifikat $cert_name.";; esac
+    done < /var/lib/zy4-nextptero/ssl-ownership
+  else
+    warn "SSL landing/account dipertahankan karena kepemilikannya belum tercatat oleh installer."
+  fi
+  local original_php_backup
+  original_php_backup="$(find "$BACKUP_DIR" -mindepth 2 -maxdepth 2 -type f -name php-fpm.ini -printf '%h\\n' 2>/dev/null | sort | head -n1)/php-fpm.ini"
+  if [[ -f "$original_php_backup" ]]; then
+    cp -a "$original_php_backup" /etc/php/8.3/fpm/php.ini
+    systemctl reload php8.3-fpm || warn "PHP-FPM perlu direload manual setelah restore konfigurasi."
+    say "Konfigurasi PHP-FPM global dikembalikan ke backup sebelum instalasi pertama."
+  fi
+  rm -rf -- "$APP_DIR" "$BACKUP_DIR" /var/lib/zy4-nextptero
+  say "Uninstall ZY4 selesai. Pterodactyl tetap dipertahankan."
+}
+
 cleanup(){
   local status=$?
   if [[ "$status" -ne 0 ]]; then
@@ -112,6 +188,18 @@ cleanup(){
 trap cleanup EXIT
 
 [[ $EUID -eq 0 ]] || die "Jalankan sebagai root: sudo bash <(curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh)"
+if [[ "$ACTION" == menu ]]; then
+  printf '\n=== ZY4 NextPtero ===\n1) Install\n2) Uninstall\n'
+  read -r -p "Pilih [1-2]: " choice
+  case "$choice" in 1) ACTION=install;; 2) ACTION=uninstall;; *) die "Pilihan tidak valid.";; esac
+fi
+if [[ "$ACTION" == uninstall ]]; then
+  mkdir -p "$(dirname "$LOG_FILE")"
+  exec > >(tee -a "$LOG_FILE") 2>&1
+  [[ -f "$PTERO_DIR/.env" ]] || die "Pterodactyl tidak ditemukan untuk verifikasi proteksi."
+  uninstall_zy4
+  exit 0
+fi
 mkdir -p "$(dirname "$LOG_FILE")"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
@@ -509,6 +597,11 @@ if ! command -v certbot >/dev/null 2>&1; then
 fi
 read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 [[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
+mkdir -p /var/lib/zy4-nextptero
+touch /var/lib/zy4-nextptero/ssl-ownership
+if [[ ! -f "/etc/letsencrypt/renewal/$LANDING_DOMAIN.conf" ]] && ! grep -Fxq "$LANDING_DOMAIN" /var/lib/zy4-nextptero/ssl-ownership; then printf '%s\n' "$LANDING_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership; fi
+if [[ ! -f "/etc/letsencrypt/renewal/$ACCOUNT_DOMAIN.conf" ]] && ! grep -Fxq "$ACCOUNT_DOMAIN" /var/lib/zy4-nextptero/ssl-ownership; then printf '%s\n' "$ACCOUNT_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership; fi
+chmod 600 /var/lib/zy4-nextptero/ssl-ownership
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" || die "Penerbitan SSL landing page gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot renew --cert-name "$LANDING_DOMAIN" --dry-run || die "Uji pembaruan SSL landing page gagal untuk $LANDING_DOMAIN."
