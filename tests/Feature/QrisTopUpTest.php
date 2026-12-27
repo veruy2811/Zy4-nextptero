@@ -1,15 +1,15 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\AdminAuditLog;
-use App\Models\Setting;
-use App\Models\TopUpRequest;
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-use Tests\TestCase;
+use App\\Models\\AdminAuditLog;
+use App\\Models\\Setting;
+use App\\Models\\TopUpRequest;
+use App\\Models\\User;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Http\\UploadedFile;
+use Illuminate\\Support\\Facades\\Storage;
+use Tests\\TestCase;
 
 class QrisTopUpTest extends TestCase
 {
@@ -59,13 +59,15 @@ class QrisTopUpTest extends TestCase
         $topup = TopUpRequest::firstOrFail();
         $this->assertSame('pending', $topup->status);
         $this->assertSame(25000, $topup->amount);
+        $this->assertMatchesRegularExpression('/^[a-z0-9]{32}$/', $topup->public_id);
+        $this->assertNotSame((string) $topup->id, $topup->public_id);
         Storage::disk('local')->assertExists($topup->proof_path);
         $this->assertDatabaseMissing('wallets', ['user_id' => $customer->id]);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id, 'type' => \App\Notifications\AccountActivityNotification::class]);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id, 'type' => \\App\\Notifications\\AccountActivityNotification::class]);
 
-        $this->actingAs($customer)->get('http://account.zy4.test/wallet/topups/'.$topup->id.'/proof')
+        $this->actingAs($customer)->get('http://account.zy4.test/wallet/topups/'.$topup->public_id.'/proof')
             ->assertOk();
-        $this->actingAs($other)->get('http://account.zy4.test/wallet/topups/'.$topup->id.'/proof')
+        $this->actingAs($other)->get('http://account.zy4.test/wallet/topups/'.$topup->public_id.'/proof')
             ->assertNotFound();
     }
 
@@ -115,7 +117,7 @@ class QrisTopUpTest extends TestCase
             'proof_path' => $path,
         ]);
 
-        $url = 'http://account.zy4.test/admin/topups/'.$topup->id.'/approve';
+        $url = 'http://account.zy4.test/admin/topups/'.$topup->public_id.'/approve';
         $this->actingAs($admin)->post($url)->assertRedirect();
         $this->post($url)->assertRedirect();
 
@@ -137,7 +139,7 @@ class QrisTopUpTest extends TestCase
             'status' => 'pending',
             'proof_path' => $path,
         ]);
-        $url = 'http://account.zy4.test/admin/topups/'.$topup->id.'/reject';
+        $url = 'http://account.zy4.test/admin/topups/'.$topup->public_id.'/reject';
 
         $this->actingAs($admin)->post($url, ['admin_note' => ''])->assertSessionHasErrors('admin_note');
         $this->post($url, ['admin_note' => 'Nominal transfer tidak sesuai.'])->assertRedirect();
@@ -165,7 +167,7 @@ class QrisTopUpTest extends TestCase
         ]);
 
         $this->actingAs($customer)
-            ->post('http://account.zy4.test/admin/topups/'.$topup->id.'/approve')
+            ->post('http://account.zy4.test/admin/topups/'.$topup->public_id.'/approve')
             ->assertForbidden();
         $this->put('http://account.zy4.test/admin/topups/settings', [
             'qris_owner_name' => 'Hacker',
