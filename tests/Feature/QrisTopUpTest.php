@@ -1,15 +1,15 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\AdminAuditLog;
-use App\\Models\\Setting;
-use App\\Models\\TopUpRequest;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Http\\UploadedFile;
-use Illuminate\\Support\\Facades\\Storage;
-use Tests\\TestCase;
+use App\Models\AdminAuditLog;
+use App\Models\Setting;
+use App\Models\TopUpRequest;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
 
 class QrisTopUpTest extends TestCase
 {
@@ -63,7 +63,7 @@ class QrisTopUpTest extends TestCase
         $this->assertNotSame((string) $topup->id, $topup->public_id);
         Storage::disk('local')->assertExists($topup->proof_path);
         $this->assertDatabaseMissing('wallets', ['user_id' => $customer->id]);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id, 'type' => \\App\\Notifications\\AccountActivityNotification::class]);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id, 'type' => \App\Notifications\AccountActivityNotification::class]);
 
         $this->actingAs($customer)->get('http://account.zy4.test/wallet/topups/'.$topup->public_id.'/proof')
             ->assertOk();
