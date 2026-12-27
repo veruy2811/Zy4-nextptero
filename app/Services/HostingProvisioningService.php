@@ -475,7 +475,7 @@ class HostingProvisioningService
         foreach ($snapshot['environment_encrypted'] ?? [] as $key => $encryptedValue) {
             try {
                 $environment[$key] = Crypt::decryptString($encryptedValue);
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 // Treat an unreadable secret as missing; required-variable checks will block provisioning.
             }
         }
