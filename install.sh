@@ -199,12 +199,15 @@ if [[ "$ACTION" == update ]]; then
   [[ ! -L "$APP_DIR" && -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/artisan" ]] || die "Instalasi ZY4 yang valid tidak ditemukan di $APP_DIR. Jalankan Install terlebih dahulu."
   EXISTING_APP_ENV="$(read_app_env APP_ENV)"
   case "$EXISTING_APP_ENV" in
-    staging) DEPLOYMENT_MODE="staging"; DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz" ;;
-    production) DEPLOYMENT_MODE="production"; DB_NAME="zy4_nextptero"; DB_USER="zy4_nextptero"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL="" ;;
+    staging) DEPLOYMENT_MODE="staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz" ;;
+    production) DEPLOYMENT_MODE="production"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL="" ;;
     *) die "APP_ENV instalasi lama tidak dikenal; update dibatalkan." ;;
   esac
+  DB_NAME="$(read_app_env DB_DATABASE)"
+  DB_USER="$(read_app_env DB_USERNAME)"
+  [[ -n "$DB_NAME" && -n "$DB_USER" ]] || die "DB_DATABASE/DB_USERNAME tidak ditemukan di .env; update dibatalkan."
   ACTION=install
-  say "Mode UPDATE aktif: konfigurasi aplikasi dan database lama akan dipertahankan."
+  say "Mode UPDATE aktif: database $DB_NAME dan user $DB_USER akan dipertahankan."
 fi
 if [[ "$ACTION" == uninstall ]]; then
   mkdir -p "$(dirname "$LOG_FILE")"
@@ -361,10 +364,10 @@ if [[ -d "$APP_DIR" && -f "$APP_DIR/.env" ]]; then
 fi
 if [[ -z "$DB_PASSWORD" ]]; then
   if [[ "$UPDATE_MODE" -eq 0 ]]; then
-  read -r -s -p "Password database (16-128 karakter; kosong = dibuat otomatis): " DB_PASSWORD; printf '\n'
-else
-  say "Password database lama dipertahankan."
-fi
+    read -r -s -p "Password database (16-128 karakter; kosong = dibuat otomatis): " DB_PASSWORD; printf '\n'
+  else
+    die "DB_PASSWORD tidak ditemukan di .env; update dibatalkan demi keamanan database."
+  fi
 fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
 [[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
@@ -404,7 +407,9 @@ mkdir -p "$BACKUP_PATH"
 chmod 700 "$BACKUP_PATH"
 
 say "Mengatur batas upload PHP..."
-if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
+if [[ "$UPDATE_MODE" -eq 1 ]]; then
+  say "Mode UPDATE: konfigurasi PHP-FPM global tidak diubah."
+elif [[ "$DEPLOYMENT_MODE" == "production" ]]; then
   cp -a "$PHP_INI_FILE" "$BACKUP_PATH/php-fpm.ini"
   PHP_INI_TOUCHED=1
   set_php_ini() {
@@ -460,7 +465,14 @@ mkdir -p "$STAGE_DIR"
 cp -a "$WORK_DIR/source/." "$STAGE_DIR/"
 if [[ -d "$APP_DIR" ]]; then
   [[ -f "$APP_DIR/.env" ]] && cp "$APP_DIR/.env" "$STAGE_DIR/.env"
-  [[ -d "$APP_DIR/storage/app/private" ]] && mkdir -p "$STAGE_DIR/storage/app" && cp -a "$APP_DIR/storage/app/private" "$STAGE_DIR/storage/app/"
+  if [[ -d "$APP_DIR/storage/app" ]]; then
+    mkdir -p "$STAGE_DIR/storage/app"
+    cp -a "$APP_DIR/storage/app/." "$STAGE_DIR/storage/app/"
+  fi
+  if [[ -d "$APP_DIR/storage/logs" ]]; then
+    mkdir -p "$STAGE_DIR/storage/logs"
+    cp -a "$APP_DIR/storage/logs/." "$STAGE_DIR/storage/logs/"
+  fi
 fi
 if [[ -f "$STAGE_DIR/.env" ]]; then
   cp "$STAGE_DIR/.env" "$WORK_DIR/old.env"
@@ -563,6 +575,7 @@ chmod 640 "$APP_DIR/.env"
 find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type d -exec chmod 750 {} \;
 find "$APP_DIR/storage" "$APP_DIR/bootstrap/cache" -type f -exec chmod 640 {} \;
 
+if [[ "$UPDATE_MODE" -eq 0 ]]; then
 say "Membuat virtual host Nginx terpisah..."
 NGINX_BACKUP="$BACKUP_DIR/nginx-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$NGINX_BACKUP"
@@ -616,7 +629,11 @@ done
 
 nginx -t || die "Konfigurasi Nginx tidak valid. Periksa file zy4-nextptero-*."
 systemctl reload nginx
+else
+  say "Mode UPDATE: konfigurasi Nginx yang sudah ada dipertahankan."
+fi
 
+if [[ "$UPDATE_MODE" -eq 0 ]]; then
 say "Memasang SSL Certbot untuk kedua domain..."
 if ! command -v certbot >/dev/null 2>&1; then
   apt-get update
@@ -633,7 +650,11 @@ certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot renew --cert-name "$LANDING_DOMAIN" --dry-run || die "Uji pembaruan SSL landing page gagal untuk $LANDING_DOMAIN."
 certbot renew --cert-name "$ACCOUNT_DOMAIN" --dry-run || die "Uji pembaruan SSL account dashboard gagal untuk $ACCOUNT_DOMAIN."
+else
+  say "Mode UPDATE: sertifikat SSL dan konfigurasi Certbot tidak disentuh."
+fi
 
+if [[ "$UPDATE_MODE" -eq 0 ]]; then
 say "Menyiapkan scheduler Laravel..."
 if ! command -v cron >/dev/null 2>&1; then
   apt-get update
@@ -651,10 +672,13 @@ cat > "$CRON_FILE" <<EOF
 EOF
 chmod 644 "$CRON_FILE"
 systemctl enable --now cron
+else
+  say "Mode UPDATE: scheduler yang sudah ada dipertahankan."
+fi
 
 say "Pemeriksaan akhir..."
 nginx -t
-systemctl reload nginx
+if [[ "$UPDATE_MODE" -eq 0 ]]; then systemctl reload nginx; fi
 curl -fsSI "https://$LANDING_DOMAIN" >/dev/null || die "Landing domain belum merespons HTTPS."
 curl -fsSI "https://$ACCOUNT_DOMAIN" >/dev/null || die "Dashboard account belum merespons HTTPS."
 curl -fsSI "https://$PTERODACTYL_DOMAIN" >/dev/null || die "Panel Pterodactyl belum merespons HTTPS."
@@ -666,6 +690,10 @@ say "Dashboard custom: https://$ACCOUNT_DOMAIN"
 say "Pterodactyl asli: https://$PTERODACTYL_DOMAIN (vhost tidak diubah)."
 say "Pterodactyl asli tetap berada di $PTERO_DIR."
 say "Backup (jika update): ${BACKUP_PATH:-tidak ada instalasi lama}."
-say "Scheduler Laravel aktif melalui /etc/cron.d/zy4-nextptero."
+if [[ "$UPDATE_MODE" -eq 1 ]]; then
+  say "Update selesai tanpa mengubah scheduler/Nginx/SSL/PHP global."
+else
+  say "Scheduler Laravel aktif melalui /etc/cron.d/zy4-nextptero."
+fi
 say "Catatan: pastikan release ini telah melewati CI dan QA sebelum digunakan di production."
 if [[ -n "$OLD_DIR" && -d "$OLD_DIR" ]]; then rm -rf "$OLD_DIR"; OLD_DIR=""; fi
