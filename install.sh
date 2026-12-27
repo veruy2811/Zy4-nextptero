@@ -16,7 +16,7 @@ elif [[ "${1:-}" == "--update" && "$#" -eq 1 ]]; then ACTION="update"; UPDATE_MO
 elif [[ "${1:-}" == "--uninstall" && "$#" -eq 1 ]]; then ACTION="uninstall"
 elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
 if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
-  DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
+  DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/ui/modern-redesign.tar.gz"
 else
   DB_NAME="zy4_nextptero"; DB_USER="zy4_nextptero"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL=""
 fi
@@ -199,7 +199,7 @@ if [[ "$ACTION" == update ]]; then
   [[ ! -L "$APP_DIR" && -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/artisan" ]] || die "Instalasi ZY4 yang valid tidak ditemukan di $APP_DIR. Jalankan Install terlebih dahulu."
   EXISTING_APP_ENV="$(read_app_env APP_ENV)"
   case "$EXISTING_APP_ENV" in
-    staging) DEPLOYMENT_MODE="staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz" ;;
+    staging) DEPLOYMENT_MODE="staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/ui/modern-redesign.tar.gz" ;;
     production) DEPLOYMENT_MODE="production"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL="" ;;
     *) die "APP_ENV instalasi lama tidak dikenal; update dibatalkan." ;;
   esac
