@@ -10,7 +10,9 @@ IFS=$'\n\t'
 readonly REPO="veruy2811/Zy4-nextptero"
 DEPLOYMENT_MODE="production"
 ACTION="menu"
+UPDATE_MODE=0
 if [[ "${1:-}" == "--staging" && "$#" -eq 1 ]]; then DEPLOYMENT_MODE="staging"; ACTION="install"
+elif [[ "${1:-}" == "--update" && "$#" -eq 1 ]]; then ACTION="update"; UPDATE_MODE=1
 elif [[ "${1:-}" == "--uninstall" && "$#" -eq 1 ]]; then ACTION="uninstall"
 elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
 if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
@@ -189,9 +191,20 @@ trap cleanup EXIT
 
 [[ $EUID -eq 0 ]] || die "Jalankan sebagai root: sudo bash <(curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh)"
 if [[ "$ACTION" == menu ]]; then
-  printf '\n=== ZY4 NextPtero ===\n1) Install\n2) Uninstall\n'
-  read -r -p "Pilih [1-2]: " choice
-  case "$choice" in 1) ACTION=install;; 2) ACTION=uninstall;; *) die "Pilihan tidak valid.";; esac
+  printf '\n=== ZY4 NextPtero ===\n1) Install\n2) Update\n3) Uninstall\n'
+  read -r -p "Pilih [1-3]: " choice
+  case "$choice" in 1) ACTION=install;; 2) ACTION=update; UPDATE_MODE=1;; 3) ACTION=uninstall;; *) die "Pilihan tidak valid.";; esac
+fi
+if [[ "$ACTION" == update ]]; then
+  [[ ! -L "$APP_DIR" && -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/artisan" ]] || die "Instalasi ZY4 yang valid tidak ditemukan di $APP_DIR. Jalankan Install terlebih dahulu."
+  EXISTING_APP_ENV="$(read_app_env APP_ENV)"
+  case "$EXISTING_APP_ENV" in
+    staging) DEPLOYMENT_MODE="staging"; DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/main.tar.gz" ;;
+    production) DEPLOYMENT_MODE="production"; DB_NAME="zy4_nextptero"; DB_USER="zy4_nextptero"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL="" ;;
+    *) die "APP_ENV instalasi lama tidak dikenal; update dibatalkan." ;;
+  esac
+  ACTION=install
+  say "Mode UPDATE aktif: konfigurasi aplikasi dan database lama akan dipertahankan."
 fi
 if [[ "$ACTION" == uninstall ]]; then
   mkdir -p "$(dirname "$LOG_FILE")"
@@ -256,9 +269,15 @@ if [[ -e "$APP_DIR" ]]; then
   fi
 fi
 
-read -r -p "Domain landing page (contoh: zy4next.com): " LANDING_DOMAIN
-read -r -p "Domain dashboard custom customer/admin (contoh: account.zy4next.com): " ACCOUNT_DOMAIN
-read -r -p "Domain panel Pterodactyl asli (contoh: panel.zy4next.com): " PTERODACTYL_DOMAIN
+LANDING_DOMAIN_DEFAULT=""; ACCOUNT_DOMAIN_DEFAULT=""; PTERODACTYL_DOMAIN_DEFAULT=""
+if [[ "$UPDATE_MODE" -eq 1 ]]; then
+  LANDING_DOMAIN_DEFAULT="$(read_app_env LANDING_DOMAIN)"
+  ACCOUNT_DOMAIN_DEFAULT="$(read_app_env ACCOUNT_DOMAIN)"
+  PTERODACTYL_DOMAIN_DEFAULT="$(read_app_env PTERODACTYL_DOMAIN)"
+fi
+read -r -p "Domain landing page [${LANDING_DOMAIN_DEFAULT:-contoh: zy4next.com}]: " input; LANDING_DOMAIN="${input:-$LANDING_DOMAIN_DEFAULT}"
+read -r -p "Domain dashboard custom customer/admin [${ACCOUNT_DOMAIN_DEFAULT:-contoh: account.zy4next.com}]: " input; ACCOUNT_DOMAIN="${input:-$ACCOUNT_DOMAIN_DEFAULT}"
+read -r -p "Domain panel Pterodactyl asli [${PTERODACTYL_DOMAIN_DEFAULT:-contoh: panel.zy4next.com}]: " input; PTERODACTYL_DOMAIN="${input:-$PTERODACTYL_DOMAIN_DEFAULT}"
 for domain in "$LANDING_DOMAIN" "$ACCOUNT_DOMAIN" "$PTERODACTYL_DOMAIN"; do
   valid_domain "$domain" || die "Format domain tidak valid: $domain"
 done
@@ -324,8 +343,12 @@ say "Memeriksa dependency release..."
 "$PHP_BIN" "$(command -v composer)" validate --no-check-publish "$WORK_DIR/source/composer.json" || die "composer.json release tidak valid."
 
 say "Meminta konfigurasi database..."
-read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
-read -r -p "User database [$DB_USER]: " input; DB_USER="${input:-$DB_USER}"
+if [[ "$UPDATE_MODE" -eq 1 ]]; then
+  say "Database update memakai database dan user yang tersimpan; tidak akan mengganti kredensial."
+else
+  read -r -p "Nama database [$DB_NAME]: " input; DB_NAME="${input:-$DB_NAME}"
+  read -r -p "User database [$DB_USER]: " input; DB_USER="${input:-$DB_USER}"
+fi
 if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
   [[ "$DB_NAME" == "zy4_nextptero_staging" ]] || die "Mode staging hanya boleh memakai database zy4_nextptero_staging."
   [[ "$DB_USER" == "zy4_nextptero_staging" ]] || die "Mode staging hanya boleh memakai user database zy4_nextptero_staging."
@@ -337,7 +360,11 @@ if [[ -d "$APP_DIR" && -f "$APP_DIR/.env" ]]; then
   DB_PASSWORD="$(grep '^DB_PASSWORD=' "$APP_DIR/.env" | head -n1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true)"
 fi
 if [[ -z "$DB_PASSWORD" ]]; then
+  if [[ "$UPDATE_MODE" -eq 0 ]]; then
   read -r -s -p "Password database (16-128 karakter; kosong = dibuat otomatis): " DB_PASSWORD; printf '\n'
+else
+  say "Password database lama dipertahankan."
+fi
 fi
 if [[ -z "$DB_PASSWORD" ]]; then DB_PASSWORD="$(openssl rand -hex 24)"; say "Password database dibuat otomatis."; fi
 [[ "$DB_PASSWORD" =~ ^[a-zA-Z0-9._-]{16,128}$ ]] || die "Password harus 16-128 karakter dan hanya boleh huruf, angka, titik, underscore, atau strip."
