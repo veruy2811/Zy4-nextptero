@@ -99,10 +99,15 @@ class HostingOrderController extends Controller
 
             abort_unless($selected, 422, 'Allocation sudah dipakai atau Node sedang tidak tersedia.');
 
-            $snapshot['environment'] = $resolvedEnvironment;
+            unset($snapshot['environment']);
             $lockedOrder->forceFill([
                 'allocation_id' => $selected->pterodactyl_id,
-                'product_snapshot' => array_merge($snapshot, [\n                    'environment_encrypted' => array_map(\n                        fn (string $value): string => Crypt::encryptString($value),\n                        $resolvedEnvironment\n                    ),\n                ]),
+                'product_snapshot' => array_merge($snapshot, [
+                    'environment_encrypted' => array_map(
+                        fn (string $value): string => Crypt::encryptString($value),
+                        $resolvedEnvironment
+                    ),
+                ]),
                 'provisioning_error' => null,
             ])->save();
 
