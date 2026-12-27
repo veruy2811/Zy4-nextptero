@@ -16,7 +16,7 @@ elif [[ "${1:-}" == "--update" && "$#" -eq 1 ]]; then ACTION="update"; UPDATE_MO
 elif [[ "${1:-}" == "--uninstall" && "$#" -eq 1 ]]; then ACTION="uninstall"
 elif [[ "$#" -gt 0 ]]; then printf "[ERROR] Argumen tidak dikenal.\n" >&2; exit 2; fi
 if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
-  DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/ui/modern-redesign.tar.gz"
+  DB_NAME="zy4_nextptero_staging"; DB_USER="zy4_nextptero_staging"; APP_ENV_VALUE="staging"; SOURCE_BRANCH="ui/modern-redesign"; SOURCE_ARCHIVE_URL=""
 else
   DB_NAME="zy4_nextptero"; DB_USER="zy4_nextptero"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL=""
 fi
@@ -199,7 +199,7 @@ if [[ "$ACTION" == update ]]; then
   [[ ! -L "$APP_DIR" && -d "$APP_DIR" && -f "$APP_DIR/.env" && -f "$APP_DIR/artisan" ]] || die "Instalasi ZY4 yang valid tidak ditemukan di $APP_DIR. Jalankan Install terlebih dahulu."
   EXISTING_APP_ENV="$(read_app_env APP_ENV)"
   case "$EXISTING_APP_ENV" in
-    staging) DEPLOYMENT_MODE="staging"; APP_ENV_VALUE="staging"; SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/heads/ui/modern-redesign.tar.gz" ;;
+    staging) DEPLOYMENT_MODE="staging"; APP_ENV_VALUE="staging"; SOURCE_BRANCH="ui/modern-redesign"; SOURCE_ARCHIVE_URL="" ;;
     production) DEPLOYMENT_MODE="production"; APP_ENV_VALUE="production"; SOURCE_ARCHIVE_URL="" ;;
     *) die "APP_ENV instalasi lama tidak dikenal; update dibatalkan." ;;
   esac
@@ -331,14 +331,26 @@ if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
   SOURCE_ARCHIVE_URL="https://github.com/$REPO/archive/refs/tags/$release_tag.tar.gz"
   say "Release terpilih: $release_tag"
 else
-  say "MODE STAGING: mengambil source branch ui/modern-redesign; release gate produksi tetap tertutup."
+  SOURCE_BRANCH="${SOURCE_BRANCH:-ui/modern-redesign}"
+  say "MODE STAGING: mengambil source branch $SOURCE_BRANCH; release gate produksi tetap tertutup."
   read -r -p "Ketik DEPLOY-STAGING untuk menyetujui deployment staging: " staging_confirmation
   [[ "$staging_confirmation" == "DEPLOY-STAGING" ]] || die "Konfirmasi staging tidak cocok. Tidak ada perubahan dilakukan."
+  branch_ref="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/git/ref/heads/${SOURCE_BRANCH//\//\/}")" || die "Gagal membaca ref source staging dari GitHub."
+  SOURCE_COMMIT="$(printf '%s' "$branch_ref" | "$PHP_BIN" -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["object"]["sha"] ?? "";')"
+  [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || die "Commit source staging dari GitHub tidak valid."
+  SOURCE_ARCHIVE_URL="https://codeload.github.com/$REPO/tar.gz/$SOURCE_COMMIT"
+  say "Source staging terkunci pada commit $SOURCE_COMMIT."
 fi
 curl -fL --retry 3 "$SOURCE_ARCHIVE_URL" -o "$WORK_DIR/source.tar.gz" || die "Gagal mengunduh source."
 mkdir -p "$WORK_DIR/source"
 tar -xzf "$WORK_DIR/source.tar.gz" -C "$WORK_DIR/source" --strip-components=1
 [[ -f "$WORK_DIR/source/composer.json" && -f "$WORK_DIR/source/artisan" ]] || die "Arsip release tidak memiliki source Laravel yang valid."
+if [[ "$DEPLOYMENT_MODE" == "staging" ]]; then
+  for required_file in routes/web.php resources/views/panel.blade.php resources/views/partials/customer-sidebar.blade.php resources/views/admin/dashboard.blade.php; do
+    [[ -s "$WORK_DIR/source/$required_file" ]] || die "Source staging $SOURCE_COMMIT tidak lengkap: $required_file tidak ditemukan. Instalasi dibatalkan sebelum mengganti aplikasi."
+  done
+  printf '%s\n' "$SOURCE_COMMIT" > "$WORK_DIR/source/.zy4-source-commit"
+fi
 if [[ "$DEPLOYMENT_MODE" == "production" ]]; then
   [[ -f "$WORK_DIR/source/.zy4-release-ready" ]] || die "Release ini belum ditandai siap instalasi produksi (.zy4-release-ready tidak ditemukan)."
 fi
