@@ -113,6 +113,13 @@ uninstall_zy4() {
   else
     warn "SSL landing/account dipertahankan karena kepemilikannya belum tercatat oleh installer."
   fi
+  local original_php_backup
+  original_php_backup="$(find "$BACKUP_DIR" -mindepth 2 -maxdepth 2 -type f -name php-fpm.ini -printf '%h\\n' 2>/dev/null | sort | head -n1)/php-fpm.ini"
+  if [[ -f "$original_php_backup" ]]; then
+    cp -a "$original_php_backup" /etc/php/8.3/fpm/php.ini
+    systemctl reload php8.3-fpm || warn "PHP-FPM perlu direload manual setelah restore konfigurasi."
+    say "Konfigurasi PHP-FPM global dikembalikan ke backup sebelum instalasi pertama."
+  fi
   rm -rf -- "$APP_DIR" "$BACKUP_DIR" /var/lib/zy4-nextptero
   say "Uninstall ZY4 selesai. Pterodactyl tetap dipertahankan."
 }
@@ -586,9 +593,9 @@ fi
 read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 [[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
 mkdir -p /var/lib/zy4-nextptero
-: > /var/lib/zy4-nextptero/ssl-ownership
-[[ -f "/etc/letsencrypt/renewal/$LANDING_DOMAIN.conf" ]] || printf '%s\n' "$LANDING_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership
-[[ -f "/etc/letsencrypt/renewal/$ACCOUNT_DOMAIN.conf" ]] || printf '%s\n' "$ACCOUNT_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership
+touch /var/lib/zy4-nextptero/ssl-ownership
+if [[ ! -f "/etc/letsencrypt/renewal/$LANDING_DOMAIN.conf" ]] && ! grep -Fxq "$LANDING_DOMAIN" /var/lib/zy4-nextptero/ssl-ownership; then printf '%s\n' "$LANDING_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership; fi
+if [[ ! -f "/etc/letsencrypt/renewal/$ACCOUNT_DOMAIN.conf" ]] && ! grep -Fxq "$ACCOUNT_DOMAIN" /var/lib/zy4-nextptero/ssl-ownership; then printf '%s\n' "$ACCOUNT_DOMAIN" >> /var/lib/zy4-nextptero/ssl-ownership; fi
 chmod 600 /var/lib/zy4-nextptero/ssl-ownership
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" || die "Penerbitan SSL landing page gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
