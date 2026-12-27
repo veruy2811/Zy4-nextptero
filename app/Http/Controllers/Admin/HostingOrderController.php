@@ -186,7 +186,7 @@ class HostingOrderController extends Controller
         foreach ($this->eggVariableDefinitions($order) as $attributes) {
             $key = (string) $attributes['env_variable'];
             $default = $attributes['default_value'] ?? '';
-            $value = $submitted[$key] ?? $existing[$key] ?? $default;
+            $value = filled($submitted[$key] ?? null) ? $submitted[$key] : ($existing[$key] ?? $default);
             $resolved[$key] = is_scalar($value) ? (string) $value : '';
             $variableRules = is_string($attributes['rules'] ?? null)
                 ? array_values(array_filter(explode('|', $attributes['rules'])))
