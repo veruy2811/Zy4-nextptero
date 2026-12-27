@@ -48,8 +48,8 @@ class DedicatedAdminAreaTest extends TestCase
             'name' => 'Regular Customer',
             'email' => 'customer@example.test',
             'password' => 'secure-password-123',
-            'email_verified_at' => now(),
         ]);
+        $customer->forceFill(['email_verified_at' => now()])->save();
 
         $this->actingAs($customer)
             ->get('http://account.zy4.test/dashboard')
