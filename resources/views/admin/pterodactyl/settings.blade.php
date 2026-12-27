@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Integrasi Pterodactyl — ZY4 Admin</title><style>
 :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080d17;color:#edf4ff}*{box-sizing:border-box}body{margin:0}.top{padding:20px 5%;background:#0b1420;border-bottom:1px solid #203447}.brand{color:#67e8f9;font-weight:900}.wrap{max-width:1000px;margin:36px auto;padding:0 20px}.card{background:#0d1725;border:1px solid #203447;border-radius:16px;padding:24px;margin:18px 0}.field{display:flex;flex-direction:column;gap:8px;margin:16px 0}input{background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px;padding:12px;font:inherit;width:100%}.btn{background:#0e7490;color:white;border:0;border-radius:8px;padding:12px 16px;cursor:pointer}.btn:disabled{opacity:.45;cursor:not-allowed}.muted{color:#9aadc2}.error{color:#fda4af}.success{color:#86efac}code{color:#67e8f9}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:11px;border-bottom:1px solid #203447;vertical-align:top}th{color:#9aadc2;font-size:13px}td small{display:block;color:#9aadc2;margin-top:4px}.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:#123344;color:#67e8f9;font-size:12px}
-</style></head><body><header class="top"><span class="brand">ZY4 / ADMIN</span> · <a href="{{ route('panel.dashboard') }}">Kembali ke dashboard</a></header><main class="wrap"><p class="muted">INTEGRATIONS / PTERODACTYL</p><h1>Integrasi Pterodactyl</h1><p class="muted">Hubungkan Application API dari panel Pterodactyl yang tetap berjalan di domain panel terpisah. API key disimpan dalam bentuk terenkripsi.</p>
+</style></head><body>
+@include('admin.partials.sidebar')
+
+@include('admin.partials.sidebar')
+<header class="top"><span class="brand">ZY4 / ADMIN</span> · <a href="{{ route('panel.dashboard') }}">Kembali ke dashboard</a></header><main class="wrap"><p class="muted">INTEGRATIONS / PTERODACTYL</p><h1>Integrasi Pterodactyl</h1><p class="muted">Hubungkan Application API dari panel Pterodactyl yang tetap berjalan di domain panel terpisah. API key disimpan dalam bentuk terenkripsi.</p>
 @if(session('status'))<p class="success">{{ session('status') }}</p>@endif
 @if($errors->any())<ul class="error">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif
 <section class="card"><h2>Application API</h2><form method="post" action="{{ route('admin.pterodactyl.update') }}">@csrf @method('PUT')

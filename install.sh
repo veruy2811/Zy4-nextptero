@@ -4,7 +4,7 @@ umask 027
 IFS=$'\n\t'
 
 # ZY4 NextPtero remote installer.
-# Run: bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/main/install.sh)
+# Run: bash <(curl -fsSL https://raw.githubusercontent.com/veruy2811/Zy4-nextptero/ui/modern-redesign/install.sh)
 # This installer intentionally consumes a published GitHub Release archive (not git clone).
 
 readonly REPO="veruy2811/Zy4-nextptero"
@@ -189,7 +189,7 @@ cleanup(){
 }
 trap cleanup EXIT
 
-[[ $EUID -eq 0 ]] || die "Jalankan sebagai root: sudo bash <(curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh)"
+[[ $EUID -eq 0 ]] || die "Jalankan sebagai root: sudo bash <(curl -fsSL https://raw.githubusercontent.com/$REPO/ui/modern-redesign/install.sh)"
 if [[ "$ACTION" == menu ]]; then
   printf '\n=== ZY4 NextPtero ===\n1) Install\n2) Update\n3) Uninstall\n'
   read -r -p "Pilih [1-3]: " choice

@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan QRIS — ZY4 Admin</title><style>
 :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080d17;color:#edf4ff}body{margin:0}.top{padding:20px 5%;background:#0b1420;border-bottom:1px solid #203447}.brand{color:#67e8f9;font-weight:900}.wrap{max-width:760px;margin:35px auto;padding:0 20px}.card{background:#0d1725;border:1px solid #203447;border-radius:16px;padding:24px}.field{display:flex;flex-direction:column;gap:8px;margin:16px 0}input,textarea{background:#101f30;color:#edf4ff;border:1px solid #36536b;border-radius:8px;padding:12px;font:inherit}textarea{min-height:100px}.btn{background:#0e7490;color:white;border:0;border-radius:8px;padding:12px 16px;cursor:pointer}.muted{color:#9aadc2}.error{color:#fda4af}img{display:block;max-width:300px;max-height:360px;background:white;padding:8px;border-radius:10px}
-</style></head><body><header class="top"><span class="brand">ZY4 / ADMIN</span> · <a href="{{ route('admin.topups.index') }}">Kembali ke top up</a></header><main class="wrap"><h1>Pengaturan QRIS</h1><p class="muted">QRIS dan bukti transfer disimpan di private storage, bukan direktori publik.</p>
+</style></head><body>
+@include('admin.partials.sidebar')
+
+@include('admin.partials.sidebar')
+<header class="top"><span class="brand">ZY4 / ADMIN</span> · <a href="{{ route('admin.topups.index') }}">Kembali ke top up</a></header><main class="wrap"><h1>Pengaturan QRIS</h1><p class="muted">QRIS dan bukti transfer disimpan di private storage, bukan direktori publik.</p>
 @if(session('status'))
 <p>{{ session('status') }}</p>
 @endif
