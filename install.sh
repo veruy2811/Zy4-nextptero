@@ -511,7 +511,8 @@ read -r -p "Email untuk notifikasi SSL Let's Encrypt: " CERTBOT_EMAIL
 [[ "$CERTBOT_EMAIL" == *@*.* ]] || die "Alamat email Certbot tidak valid."
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$LANDING_DOMAIN" || die "Penerbitan SSL landing page gagal. Pastikan DNS, port 80/443, dan firewall benar."
 certbot --nginx --non-interactive --agree-tos --redirect --email "$CERTBOT_EMAIL" -d "$ACCOUNT_DOMAIN" || die "Penerbitan SSL account dashboard gagal. Pastikan DNS, port 80/443, dan firewall benar."
-certbot renew --dry-run || die "Uji pembaruan SSL gagal."
+certbot renew --cert-name "$LANDING_DOMAIN" --dry-run || die "Uji pembaruan SSL landing page gagal untuk $LANDING_DOMAIN."
+certbot renew --cert-name "$ACCOUNT_DOMAIN" --dry-run || die "Uji pembaruan SSL account dashboard gagal untuk $ACCOUNT_DOMAIN."
 
 say "Menyiapkan scheduler Laravel..."
 if ! command -v cron >/dev/null 2>&1; then
